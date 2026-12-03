@@ -1,0 +1,10 @@
+meta:
+  environment: node
+  toolchain:
+    name: pnpm
+    version: 22
+build:
+  skip: yes
+run:
+  command: cd server && pnpm start
+  containerPort: 4173

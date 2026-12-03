@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="24 days of hands-on load testing and SRE challenges, powered by PerfScale OSS." />
+    <title>Advent of Load — PerfScale OSS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#" aria-label="Advent of Load home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>perfscale</span><span class="brand-divider"></span><span class="brand-event">advent of load</span></a>
+        <nav class="desktop-nav" aria-label="Main navigation"><a href="#challenges" data-i18n="nav.challenges">Challenges</a><a href="#how-it-works" data-i18n="nav.how">How it works</a><a href="https://perfscale.su/blog" target="_blank" rel="noreferrer"><span data-i18n="nav.blog">Blog</span> <span class="external">↗</span></a></nav>
+        <div class="header-actions">
+          <div class="language-switcher" role="group" aria-label="Language"><button data-locale="en">EN</button><button data-locale="ru">RU</button></div>
+          <a class="github-link" href="https://github.com/perfscale/advent-of-load-2026-2027" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .8a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.23c-3.22.7-3.9-1.37-3.9-1.37-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.78 2.7 1.27 3.36.97.1-.75.4-1.27.73-1.56-2.57-.29-5.27-1.29-5.27-5.72 0-1.26.45-2.3 1.19-3.11-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.17 1.19a10.9 10.9 0 0 1 5.78 0c2.2-1.5 3.17-1.19 3.17-1.19.63 1.59.23 2.77.11 3.06.74.81 1.19 1.85 1.19 3.11 0 4.44-2.71 5.42-5.29 5.71.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .8Z"/></svg><span data-i18n="nav.github">Star on GitHub</span></a>
+          <div data-auth-ui></div>
+        </div>
+      </div>
+    </header>
+
+    <aside class="standalone-strip"><div class="container"><span data-i18n="standalone.label">Standalone open-source season · 2026—2027</span><div><a href="https://github.com/perfscale/advent-of-load-2026-2027" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://gitflic.ru/project/perfscale/advent-of-load-2026-2027" target="_blank" rel="noreferrer"><span data-i18n="standalone.mirror">GitFlic mirror</span> ↗</a></div></div></aside>
+    <main>
+      <section class="hero">
+        <div class="hero-grid" aria-hidden="true"></div><div class="hero-glow" aria-hidden="true"></div>
+        <div class="container hero-layout">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="pulse"></span><span data-i18n="hero.eyebrow">ADVENT OF LOAD · SEASON 2026—2027</span></div>
+            <h1 data-i18n-html="hero.title">Break things.<br /><span>Learn why.</span><br />Ship better.</h1>
+            <p class="hero-description" data-i18n="hero.description">24 days of real-world load testing and SRE challenges. Debug a bank on payday, save Black Friday, and learn PerfScale OSS one incident at a time.</p>
+            <div class="hero-actions"><button class="button button-primary" data-open-challenge="1"><span data-i18n="hero.start">Start day 01</span> <span>→</span></button><a class="button button-secondary" href="#challenges" data-i18n="hero.explore">Explore challenges</a></div>
+            <div class="hero-meta"><span><b>24</b> <span data-i18n="hero.challenges">challenges</span></span><span><b>15–30</b> <span data-i18n="hero.minutes">min each</span></span><span><b>100%</b> <span data-i18n="hero.oss">open source</span></span></div>
+          </div>
+          <div class="hero-console" aria-label="Load test results preview">
+            <div class="console-topbar"><div class="window-dots"><i></i><i></i><i></i></div><span>black-friday / run-001</span><span class="live-badge"><i></i> LIVE</span></div>
+            <div class="console-heading"><div><span class="console-label" data-i18n="console.users">ACTIVE USERS</span><strong id="users-value">2,847</strong></div><div class="status-pill" data-i18n="console.degraded">● DEGRADED</div></div>
+            <div class="chart-wrap"><div class="chart-y-labels"><span>3k</span><span>2k</span><span>1k</span><span>0</span></div><svg class="load-chart" viewBox="0 0 520 170" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="area-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4ca6d8" stop-opacity=".34"/><stop offset="100%" stop-color="#4ca6d8" stop-opacity="0"/></linearGradient></defs><g class="chart-lines"><path d="M0 20H520M0 65H520M0 110H520M0 155H520"/></g><path class="chart-area" d="M0 145 C25 141 34 126 55 130 S86 110 110 116 S142 93 165 100 S190 65 215 74 S245 83 268 60 S305 40 330 52 S355 28 382 34 S420 45 442 25 S480 37 520 15 L520 170 L0 170Z"/><path class="chart-line" d="M0 145 C25 141 34 126 55 130 S86 110 110 116 S142 93 165 100 S190 65 215 74 S245 83 268 60 S305 40 330 52 S355 28 382 34 S420 45 442 25 S480 37 520 15"/><circle cx="442" cy="25" r="5" class="chart-point" /></svg></div>
+            <div class="console-metrics"><div><span data-i18n="console.throughput">THROUGHPUT</span><strong id="rps-value">1,204 <small>rps</small></strong><em class="positive">↑ 12.4%</em></div><div><span data-i18n="console.latency">P95 LATENCY</span><strong id="latency-value">842 <small>ms</small></strong><em class="negative">↑ 38.2%</em></div><div><span data-i18n="console.errors">ERROR RATE</span><strong id="errors-value">2.41 <small>%</small></strong><em class="negative">↑ 2.1%</em></div></div>
+            <div class="console-log"><span>14:32:08</span> <b>WARN</b> <span data-i18n="console.warning">SLO breach: checkout latency &gt; 500ms</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="challenge-section" id="challenges"><div class="container">
+        <div class="section-heading"><div><span class="section-kicker" data-i18n="calendar.kicker">YOUR DECEMBER, DEPLOYED</span><h2 data-i18n="calendar.title">24 incidents. One calendar.</h2><p data-i18n="calendar.description">A new production scenario unlocks every day. No slides, just systems.</p></div><div class="progress-summary"><span><b id="completed-count">0</b> / 24 <span data-i18n="calendar.completed">completed</span></span><div class="progress-track"><i id="progress-bar"></i></div></div></div>
+        <div class="calendar-toolbar"><div class="filters" role="group" aria-label="Filter challenges"><button class="filter active" data-filter="all"><span data-i18n="filters.all">All challenges</span> <span>24</span></button><button class="filter" data-filter="load" data-i18n="filters.load">Load testing</button><button class="filter" data-filter="sre" data-i18n="filters.sre">SRE & observability</button><button class="filter" data-filter="scale" data-i18n="filters.scale">Scalability</button></div><span class="calendar-legend"><i></i><span data-i18n="calendar.available">Available now</span></span></div>
+        <div class="calendar-grid" id="calendar-grid"></div>
+      </div></section>
+
+      <section class="how-section" id="how-it-works"><div class="container"><div class="section-kicker" data-i18n="how.kicker">FROM INCIDENT TO INSIGHT</div><h2 data-i18n="how.title">Learn by doing. Not by watching.</h2><div class="steps-grid">
+        <article><span class="step-number">01</span><div class="step-icon">⌁</div><h3 data-i18n="how.step1title">Open the incident</h3><p data-i18n="how.step1text">Get a realistic system, a business goal, and just enough context to start asking the right questions.</p></article>
+        <article><span class="step-number">02</span><div class="step-icon">↗</div><h3 data-i18n="how.step2title">Run the experiment</h3><p data-i18n="how.step2text">Model traffic, generate load with PerfScale OSS, and watch the system behave under pressure.</p></article>
+        <article><span class="step-number">03</span><div class="step-icon">✓</div><h3 data-i18n="how.step3title">Find the bottleneck</h3><p data-i18n="how.step3text">Use metrics and traces to validate your hypothesis. Fix the cause, not just the dashboard.</p></article>
+      </div><div class="oss-banner"><div class="oss-symbol" aria-hidden="true">{ }</div><div><span class="section-kicker" data-i18n="oss.kicker">BUILT IN THE OPEN</span><h3 data-i18n="oss.title">Your toolbox is already here.</h3><p data-i18n="oss.description">Every challenge runs on PerfScale OSS. No license keys, no black boxes, no credit card.</p></div><a class="button button-secondary" href="https://github.com/perfscale/perfscale" target="_blank" rel="noreferrer"><span data-i18n="oss.button">Explore the repository</span> <span>↗</span></a></div></div></section>
+    </main>
+
+    <footer class="site-footer"><div class="container footer-inner"><a class="brand" href="#"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>perfscale</span></a><p data-i18n="footer.tagline">Performance engineering is a team sport.</p><span data-i18n="footer.copyright">Made for the OSS community · 2026</span></div></footer>
+    <dialog class="challenge-dialog" id="challenge-dialog"><button class="dialog-close" aria-label="Close challenge">×</button><div id="dialog-content"></div></dialog>
+    <div class="toast" id="toast" role="status"></div>
+    <script src="i18n.js"></script><script src="auth.js"></script><script src="script.js"></script>
+  </body>
+</html>
