@@ -1,0 +1,132 @@
+name: Bug report
+description: Report a problem with the website, workspace, challenge, or WebMCP integration
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Advent of Load. Please include enough detail for us to reproduce the problem. Remove credentials, cookies, access tokens, and private data before submitting.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - Website or navigation
+        - Challenge content
+        - Editor or file explorer
+        - Terminal or PerfScale run
+        - OpenAPI or AsyncAPI preview
+        - System Stats
+        - WebMCP or coding agent
+        - Submission or leaderboard
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Page URL
+      description: Paste the URL where the problem occurs.
+      placeholder: https://advent-of-load-2026-2027.vercel.app/workspace.html?day=1
+    validations:
+      required: true
+  - type: dropdown
+    id: day
+    attributes:
+      label: Challenge day
+      options:
+        - Not related to a challenge day
+        - Day 01
+        - Day 02
+        - Day 03
+        - Day 04
+        - Day 05
+        - Day 06
+        - Day 07
+        - Day 08
+        - Day 09
+        - Day 10
+        - Day 11
+        - Day 12
+        - Day 13
+        - Day 14
+        - Day 15
+        - Day 16
+        - Day 17
+        - Day 18
+        - Day 19
+        - Day 20
+        - Day 21
+        - Day 22
+        - Day 23
+        - Day 24
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: List the exact actions in order, including commands and file names.
+      placeholder: |
+        1. Open Day 01 and accept the challenge.
+        2. Run `pnpm run env:start`.
+        3. Run `perfscale run -f baseline.yaml -c config.yaml`.
+        4. Observe the error in Terminal.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include error messages and how often the problem occurs.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and operating system
+      placeholder: Chrome 143 · macOS 26.1
+    validations:
+      required: true
+  - type: textarea
+    id: agent
+    attributes:
+      label: Coding agent details
+      description: If an agent was involved, include its name, model, effort level, and how it was connected. Otherwise write "None".
+      placeholder: WebMCP · Claude Code · claude-sonnet-4.5 · high effort
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs and configuration
+      description: Include terminal output, browser console errors, or the smallest YAML fragment that reproduces the problem. Do not include secrets.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or recordings
+      description: Drag and drop images or videos here. This is especially useful for editor, preview, and layout problems.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I reloaded the page and checked that the problem still occurs.
+          required: true
+        - label: I removed credentials, private data, and unrelated files from this report.
+          required: true
