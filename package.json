@@ -5,8 +5,13 @@
   "engines": {
     "node": "22.x"
   },
+  "scripts": {
+    "build:webcontainer": "esbuild webcontainer.js --bundle --format=esm --outfile=vendor/webcontainer.js"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@webcontainer/api": "^1.6.4",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
   }
 }

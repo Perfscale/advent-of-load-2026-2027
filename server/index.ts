@@ -322,7 +322,7 @@ export async function handleRequest(request: any, response: any) {
     }
     if (!(await stat(filePath)).isFile()) throw new Error("Not a file");
     const content = await readFile(filePath);
-    response.writeHead(200, { "Content-Type": mimeTypes[extname(filePath)] || "application/octet-stream", "Cache-Control": "no-cache" });
+    response.writeHead(200, { "Content-Type": mimeTypes[extname(filePath)] || "application/octet-stream", "Cache-Control": "no-cache", "Cross-Origin-Embedder-Policy": "require-corp", "Cross-Origin-Opener-Policy": "same-origin" });
     response.end(content);
   } catch {
     json(response, 404, { error: "not_found" });

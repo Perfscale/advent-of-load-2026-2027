@@ -20,7 +20,7 @@ The site uses plain HTML, CSS, and JavaScript. It includes responsive layouts, 2
 
 `vendor/perfscale-wasm` contains the `@perfscale/wasm-web` 0.33.0 runtime. `perfscale run -f <test.yaml> -c config.yaml` executes the real native PerfScale step engine compiled to WebAssembly, including its load schedules, checks, thresholds, and reporters. There is no timer-based fallback.
 
-The in-memory host bridge connects engine file actions and reporters to workspace files. Browser restrictions still apply: targets need CORS access, and raw TCP/UDP, gRPC, SQL, and NATS actions require a compatible external environment. The vendored runtime is included in Vercel deployments.
+`npm run env:start` boots an isolated WebContainer and starts the challenge Node server on port 3000. `perfscale run` executes the Node.js WASM build inside the same container, so engine traffic stays on the container's localhost and does not depend on serverless request timeouts or browser CORS. COOP/COEP headers enable the container runtime, and both WASM targets are included in Vercel deployments. Protocols unsupported by the PerfScale WASM build itself still require a compatible external environment.
 
 ## Authentication and submissions
 

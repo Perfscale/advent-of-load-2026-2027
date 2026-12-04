@@ -682,6 +682,15 @@ function manualPage(topic) {
   return pages[topic] || `No manual entry for ${topic}`;
 }
 
+let challengeServerPromise;
+function startChallengeServer() {
+  challengeServerPromise ??= window.bootChallengeServer({
+    day,
+    onLine: (line) => appendTerminal(`[webcontainer] ${line}`),
+  });
+  return challengeServerPromise;
+}
+
 function runApplicationScript(command) {
   const match = command.match(/^(?:pnpm|npm) (?:(run) )?(start|dev|env:start)$/);
   if (!match) return false;
@@ -693,9 +702,11 @@ function runApplicationScript(command) {
       return true;
     }
     appendTerminal(`\n> ${manifest.name}@${manifest.version} ${script} /home/advent/day-${String(day).padStart(2, "0")}\n> ${manifest.scripts[script]}\n`);
-    appendTerminal([...applicationStartupForDay(day), "✓ PerfScale OSS connected"].join("\n"));
-    document.querySelector("#terminal-status").textContent = "SERVER READY";
-    appendOutput(`${manifest.name} · ${script} · server ready`);
+    startChallengeServer().then(({ url }) => {
+      appendTerminal([...applicationStartupForDay(day), `✓ WebContainer ready: ${url}`].join("\n"));
+      document.querySelector("#terminal-status").textContent = "SERVER READY";
+      appendOutput(`${manifest.name} · ${script} · WebContainer server ready`);
+    }).catch((error) => appendTerminal(`✗ WebContainer failed to start: ${error.message || error}`));
   } catch {
     appendTerminal("✗ package.json contains invalid JSON. See Problems.");
   }
@@ -823,63 +834,6 @@ for (const locale of ["ru", "en"]) {
   }).catch(() => {});
 }
 
-// ---------------------------------------------------------------------------
-// PerfScale 0.33.0 native step engine, loaded lazily from the vendored
-// WebAssembly build. Files and reporters use the in-memory workspace bridge.
-// ---------------------------------------------------------------------------
-
-let perfscaleEngine;
-function installChallengeFetchBridge() {
-  if (globalThis.__adventChallengeFetch) return;
-  const nativeFetch = globalThis.fetch.bind(globalThis);
-  globalThis.__adventChallengeFetch = true;
-  globalThis.fetch = (input, init) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "3000") return nativeFetch(request);
-    const target = new URL("/api/challenge", location.origin);
-    target.searchParams.set("day", String(day));
-    target.searchParams.set("path", `${url.pathname}${url.search}`);
-    return nativeFetch(new Request(target, request));
-  };
-}
-
-function loadPerfscaleEngine() {
-  installChallengeFetchBridge();
-  perfscaleEngine ??= import("./vendor/perfscale-wasm/perfscale_wasm.js")
-    .then(async (mod) => {
-      await mod.default();
-      return mod;
-    })
-    .catch((error) => {
-      console.warn("[workspace] PerfScale wasm engine unavailable, using the simulation:", error);
-      return null;
-    });
-  return perfscaleEngine;
-}
-
-// The engine's file actions and reporters (`results/run.json`) read and
-// write the workspace's in-memory files through this bridge.
-function installWorkspaceFsBridge() {
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-  const missing = (path) => Object.assign(new Error(`ENOENT: no such file '${path}'`), { code: "ENOENT" });
-  const key = (path) => String(path).replace(/^\.\//, "");
-  globalThis.__perfscaleHost = {
-    readFile: (path) => {
-      if (!(key(path) in files)) throw missing(path);
-      return encoder.encode(files[key(path)]);
-    },
-    writeFile: (path, bytes) => { files[key(path)] = decoder.decode(bytes); },
-    appendFile: (path, bytes) => { files[key(path)] = (files[key(path)] || "") + decoder.decode(bytes); },
-    removeFile: (path) => { delete files[key(path)]; },
-    stat: (path) => {
-      if (!(key(path) in files)) throw missing(path);
-      return { size: encoder.encode(files[key(path)]).length, mtimeMs: Date.now() };
-    },
-  };
-}
-
 function finishRun(status, output) {
   const button = document.querySelector("#run-baseline");
   const input = document.querySelector("#terminal-command");
@@ -892,29 +846,30 @@ function finishRun(status, output) {
 }
 
 async function runWithEngine(file, configFile) {
-  const engine = await loadPerfscaleEngine();
-  if (!engine) {
-    appendTerminal("✗ PerfScale WASM 0.33.0 could not be loaded. Check the network and reload the workspace.");
-    finishRun("ENGINE UNAVAILABLE", "PerfScale WASM 0.33.0 failed to load");
+  let container;
+  try {
+    ({ container } = await startChallengeServer());
+  } catch (error) {
+    appendTerminal(`✗ WebContainer failed to start: ${error.message || error}`);
+    finishRun("SERVER UNAVAILABLE", "WebContainer Challenge server failed to start");
     return true;
   }
-  installWorkspaceFsBridge();
-  appendTerminal(`✓ Load profile validated\n▶ PerfScale engine ${engine.version()} (WebAssembly) · ${file}`);
-  let code;
   try {
-    code = await engine.run(files[file], files[configFile], {
-      quiet: true,
-      onLine: (source, text) => {
-        const concise = text.replace(/error sending request:[\s\S]*/, "request failed: Challenge API unavailable");
-        appendTerminal(source === "system" ? `[system] ${concise}` : concise);
-      },
-    });
+    await Promise.all([
+      container.fs.writeFile(file, files[file]),
+      container.fs.writeFile(configFile, files[configFile]),
+    ]);
+    appendTerminal(`✓ Load profile validated\n▶ PerfScale engine 0.33.0 (WebAssembly in WebContainer) · ${file}`);
+    const process = await container.spawn("node", ["perfscale/cli.cjs", "run", "-f", file, "-c", configFile, "--quiet"]);
+    process.output.pipeTo(new WritableStream({
+      write: (text) => appendTerminal(text.replace(/error sending request:[\s\S]*/, "request failed: Challenge API unavailable")),
+    }));
+    const code = await process.exit;
+    const status = code === 0 ? (file === "baseline.yaml" ? "BASELINE PASS" : "RUN COMPLETE") : "THRESHOLDS FAILED";
+    finishRun(status, `${file} finished · exit ${code}`);
   } catch (error) {
     appendTerminal(`✗ ${error && error.message ? error.message : error}`);
     finishRun("RUN FAILED", `Engine error: ${error && error.message ? error.message : error}`);
-    return true;
   }
-  const status = code === 0 ? (file === "baseline.yaml" ? "BASELINE PASS" : "RUN COMPLETE") : "THRESHOLDS FAILED";
-  finishRun(status, `${file} finished · exit ${code}`);
   return true;
 }

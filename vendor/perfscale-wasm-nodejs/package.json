@@ -1,0 +1,11 @@
+{
+  "name": "@perfscale/wasm-nodejs",
+  "version": "0.32.0",
+  "description": "perfscale native step engine as WebAssembly — nodejs target",
+  "license": "MIT OR Apache-2.0",
+  "repository": "https://github.com/Perfscale/perfscale",
+  "main": "perfscale_wasm.js",
+  "bin": { "perfscale-wasm": "cli.cjs" }, "optionalDependencies": { "ws": "^8.18.0" },
+  "types": "perfscale_wasm.d.ts",
+  "files": ["*.js", "*.cjs", "*.wasm", "*.d.ts"]
+}
