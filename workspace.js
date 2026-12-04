@@ -102,7 +102,9 @@ function nativeBaselineForDay(dayNumber) {
   return `steps:\n  - name: fetch products\n    use: std/http@v1\n    with:\n      url: http://localhost:3000/api/products\n    check:\n      status: 200\n`;
 }
 
+const apiDocumentation = window.apiDocumentationForDay(day);
 const defaultFiles = {
+  [apiDocumentation.file]: apiDocumentation.content,
   "task/ru.md": taskMarkdown(day, "ru"),
   "task/en.md": taskMarkdown(day, "en"),
   "challenge.yaml": "",
@@ -219,7 +221,7 @@ function schemaMessage(en, ru) {
 }
 
 function validatePerfscaleYaml(content, file) {
-  if (!file.endsWith(".yaml")) return [];
+  if (!file.endsWith(".yaml") || ["openapi.yaml", "asyncapi.yaml"].includes(file)) return [];
   const lines = content.split("\n");
   const errors = [];
   const topLevel = new Map();
@@ -326,7 +328,7 @@ function actionCompletionContext(editor) {
 
 function getSchemaCompletions(editor) {
   const file = editor.dataset.syntaxFile || activeFile;
-  if (!file.endsWith(".yaml")) return [];
+  if (!file.endsWith(".yaml") || ["openapi.yaml", "asyncapi.yaml"].includes(file)) return [];
   const cursor = editor.selectionStart;
   const before = editor.value.slice(0, cursor);
   const currentLine = before.split("\n").pop();
@@ -801,6 +803,7 @@ function openSubmission() {
 }
 
 document.querySelector("#page-submit").addEventListener("click", openSubmission);
+document.querySelector("#page-api-docs").addEventListener("click", () => selectFile(apiDocumentation.file));
 document.querySelector("#submission-dialog .dialog-close").addEventListener("click", () => document.querySelector("#submission-dialog").close());
 document.querySelectorAll("[data-locale]").forEach((button) => button.addEventListener("click", () => setLocale(button.dataset.locale)));
 
