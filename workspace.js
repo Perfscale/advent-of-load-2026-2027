@@ -208,7 +208,7 @@ function renderWorkspacePage() {
     <div class="ide-titlebar"><div class="ide-window-dots"><i></i><i></i><i></i></div><div class="ide-run-controls"><button id="run-baseline">▶ ${activeFile === "challenge.yaml" ? t("workspace.runChallenge") : t("workspace.runBaseline")}</button></div><span>advent-of-load / day-${String(day).padStart(2, "0")}</span><span class="ide-run-status" id="terminal-status">${t("workspace.ready")}</span></div>
     <div class="ide-body"><div class="ide-activity" aria-hidden="true"><span class="active">▤</span><span>⌕</span><span>⑂</span><span>▷</span><span>⊞</span></div>
       <aside class="ide-explorer"><div class="explorer-title">EXPLORER <span>⋯</span></div><div class="explorer-project">⌄ ADVENT-OF-LOAD</div><div class="folder-row">⌄ ▱ DAY-${String(day).padStart(2, "0")}</div>${Object.keys(files).filter((file) => !file.includes("/") && file !== "baseline.json").map((file) => fileTemplate(file)).join("")}<button class="folder-row collapsed" id="app-toggle" aria-expanded="false">› ▱ APP <span>${Object.keys(files).filter((file) => file.startsWith("app/")).length}</span></button><div class="results-files" id="app-files" hidden>${Object.keys(files).filter((file) => file.startsWith("app/")).map((file) => fileTemplate(file, true)).join("")}</div><button class="folder-row collapsed" id="task-toggle" aria-expanded="false">› ▱ TASK <span>2</span></button><div class="results-files" id="task-files" hidden>${["task/ru.md", "task/en.md"].map((file) => fileTemplate(file, true)).join("")}</div><button class="folder-row collapsed results-toggle" id="results-toggle" aria-expanded="false">› ▱ RESULTS <span>${Object.keys(files).filter((file) => file.startsWith("results/")).length}</span></button><div class="results-files" id="results-files" hidden>${Object.keys(files).filter((file) => file.startsWith("results/")).map((file) => fileTemplate(file, true)).join("")}</div></aside>
-      <div class="ide-editor-pane" id="ide-editor-pane" style="grid-template-rows: minmax(0,1fr) ${terminalHeight}px"><div class="editors-grid" id="editors-grid"><section class="editor-group primary-editor-group"><div class="ide-tabs" id="ide-tabs">${tabsTemplate()}</div><div class="ide-breadcrumb">day-${String(day).padStart(2, "0")} <span>›</span> <b id="active-file-name">${activeFile}</b></div><div class="code-editor-wrap"><pre class="line-numbers" id="line-numbers" aria-hidden="true"></pre><pre class="code-highlight" aria-hidden="true"><code></code></pre><textarea id="code-editor" class="code-editor" data-syntax-file="${activeFile}" aria-label="Code editor" spellcheck="false" wrap="off">${escapeCode(files[activeFile])}</textarea></div></section><section class="editor-group split-editor-group" id="split-editor-group" hidden></section><div class="split-drop-indicator" id="split-drop-indicator"></div></div><div class="ide-terminal"><div class="terminal-resizer" id="terminal-resizer" role="separator" aria-label="Resize terminal" aria-orientation="horizontal" aria-valuemin="120" aria-valuemax="600" aria-valuenow="${terminalHeight}" tabindex="0" title="Drag to resize · Double-click to reset"></div><div class="terminal-tabs" role="tablist"><button class="active" data-bottom-panel="terminal" role="tab" aria-selected="true">TERMINAL</button><button data-bottom-panel="problems" role="tab" aria-selected="false">PROBLEMS <b id="problem-count">0</b></button><button data-bottom-panel="output" role="tab" aria-selected="false">OUTPUT</button></div><section class="bottom-panel terminal-panel" id="terminal-panel"><pre id="terminal-output">$ npm run env:start\n✓ Test application ready on :3000\n✓ PerfScale OSS connected\nType 'help' to see available commands.</pre><form class="terminal-prompt" id="terminal-form"><label for="terminal-command">$</label><input id="terminal-command" name="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" placeholder="perfscale run -f challenge.yaml -c config.yaml"></form></section><section class="bottom-panel problems-panel" id="problems-panel" hidden><div id="problems-list"></div></section><section class="bottom-panel output-panel" id="output-panel" hidden><div class="output-toolbar"><span>PerfScale OSS</span><button id="clear-output">Clear</button></div><pre id="output-log">[workspace] PerfScale YAML schema v1 loaded\n[workspace] WebContainer ready</pre></section></div></div>
+      <div class="ide-editor-pane" id="ide-editor-pane" style="grid-template-rows: minmax(0,1fr) ${terminalHeight}px"><div class="editors-grid" id="editors-grid"><section class="editor-group primary-editor-group"><div class="ide-tabs" id="ide-tabs">${tabsTemplate()}</div><div class="ide-breadcrumb">day-${String(day).padStart(2, "0")} <span>›</span> <b id="active-file-name">${activeFile}</b></div><div class="code-editor-wrap"><pre class="line-numbers" id="line-numbers" aria-hidden="true"></pre><pre class="code-highlight" aria-hidden="true"><code></code></pre><textarea id="code-editor" class="code-editor" data-syntax-file="${activeFile}" aria-label="Code editor" spellcheck="false" wrap="off">${escapeCode(files[activeFile])}</textarea></div></section><section class="editor-group split-editor-group" id="split-editor-group" hidden></section><div class="split-drop-indicator" id="split-drop-indicator"></div></div><div class="ide-terminal"><div class="terminal-resizer" id="terminal-resizer" role="separator" aria-label="Resize terminal" aria-orientation="horizontal" aria-valuemin="120" aria-valuemax="600" aria-valuenow="${terminalHeight}" tabindex="0" title="Drag to resize · Double-click to reset"></div><div class="terminal-tabs" role="tablist"><button class="active" data-bottom-panel="terminal" role="tab" aria-selected="true">TERMINAL</button><button data-bottom-panel="problems" role="tab" aria-selected="false">PROBLEMS <b id="problem-count">0</b></button><button data-bottom-panel="output" role="tab" aria-selected="false">OUTPUT</button></div><section class="bottom-panel terminal-panel" id="terminal-panel"><pre id="terminal-output">$ npm run env:start\n✓ Challenge API ready through /api/challenge\n✓ PerfScale WASM 0.33.0 connected\nType 'help' to see available commands.</pre><form class="terminal-prompt" id="terminal-form"><label for="terminal-command">$</label><input id="terminal-command" name="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" placeholder="perfscale run -f challenge.yaml -c config.yaml"></form></section><section class="bottom-panel problems-panel" id="problems-panel" hidden><div id="problems-list"></div></section><section class="bottom-panel output-panel" id="output-panel" hidden><div class="output-toolbar"><span>PerfScale OSS</span><button id="clear-output">Clear</button></div><pre id="output-log">[workspace] PerfScale YAML schema v1 loaded\n[workspace] WebContainer ready</pre></section></div></div>
     </div><div class="ide-statusbar"><span>⑂ main*</span><span>WebContainer · isolated · day-${String(day).padStart(2, "0")}</span><span>Ln 1, Col 1 &nbsp; Spaces: 2 &nbsp; UTF-8</span></div></div>`;
   bindEditor();
   updateRunButton();
@@ -826,7 +826,23 @@ for (const locale of ["ru", "en"]) {
 // ---------------------------------------------------------------------------
 
 let perfscaleEngine;
+function installChallengeFetchBridge() {
+  if (globalThis.__adventChallengeFetch) return;
+  const nativeFetch = globalThis.fetch.bind(globalThis);
+  globalThis.__adventChallengeFetch = true;
+  globalThis.fetch = (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "3000") return nativeFetch(request);
+    const target = new URL("/api/challenge", location.origin);
+    target.searchParams.set("day", String(day));
+    target.searchParams.set("path", `${url.pathname}${url.search}`);
+    return nativeFetch(new Request(target, request));
+  };
+}
+
 function loadPerfscaleEngine() {
+  installChallengeFetchBridge();
   perfscaleEngine ??= import("./vendor/perfscale-wasm/perfscale_wasm.js")
     .then(async (mod) => {
       await mod.default();
@@ -885,7 +901,10 @@ async function runWithEngine(file, configFile) {
   try {
     code = await engine.run(files[file], files[configFile], {
       quiet: true,
-      onLine: (source, text) => appendTerminal(source === "system" ? `[system] ${text}` : text),
+      onLine: (source, text) => {
+        const concise = text.replace(/error sending request:[\s\S]*/, "request failed: Challenge API unavailable");
+        appendTerminal(source === "system" ? `[system] ${concise}` : concise);
+      },
     });
   } catch (error) {
     appendTerminal(`✗ ${error && error.message ? error.message : error}`);

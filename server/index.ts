@@ -198,6 +198,26 @@ async function handleLeaderboard(request: any, response: any) {
   json(response, 200, { participants: standings, repository: `https://github.com/${repository}` });
 }
 
+function handleChallenge(response: any, url: URL) {
+  const day = Number(url.searchParams.get("day"));
+  const path = url.searchParams.get("path") || "/";
+  const pathname = new URL(path, "http://challenge.local").pathname;
+  const responses: Record<number, { status: number; body: string; type?: string }> = {
+    1: pathname === "/api/products"
+      ? { status: 200, body: JSON.stringify([{ sku: "SKU-42", name: "Load tester hoodie", price: 42 }]) }
+      : pathname === "/api/checkout"
+        ? { status: 201, body: JSON.stringify({ orderId: "ord_1024", status: "paid", total: 42, payment: { transactionId: "txn_1024" } }) }
+        : { status: 404, body: JSON.stringify({ code: "NOT_FOUND", message: `Cannot ${pathname}` }) },
+    2: { status: 200, body: JSON.stringify({ accountId: "acc_1024", balance: 1250.5, currency: "USD" }) },
+    3: { status: 201, body: JSON.stringify({ paymentId: "pay_1024", status: "pending" }) },
+    4: { status: 200, body: JSON.stringify({ data: { search: [{ id: "SKU-42", name: "Load tester hoodie", stock: 42 }] } }) },
+    8: { status: 200, type: "text/event-stream; charset=utf-8", body: 'data: {"delta":{"content":"Checkout CPU saturation."}}\n\ndata: {"usage":{"prompt_tokens":24,"completion_tokens":4}}\n\ndata: [DONE]' },
+  };
+  const result = responses[day] || { status: 404, body: JSON.stringify({ code: "NOT_FOUND", message: `Challenge ${day} endpoint is not available` }) };
+  response.writeHead(result.status, { "Content-Type": result.type || "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  response.end(result.body);
+}
+
 async function handleAuth(request: any, response: any, url: URL) {
   const match = url.pathname.match(/^\/api\/auth\/(github)(\/callback)?$/);
   if (!match) return false;
@@ -271,6 +291,10 @@ export async function handleRequest(request: any, response: any) {
     if (url.pathname === "/api/auth/logout" && request.method === "POST") {
       response.writeHead(204, { "Set-Cookie": "aol_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" });
       response.end();
+      return;
+    }
+    if (url.pathname === "/api/challenge") {
+      handleChallenge(response, url);
       return;
     }
     if (url.pathname === "/api/submissions") {
