@@ -26,11 +26,13 @@ The in-memory host bridge connects engine file actions and reporters to workspac
 
 The sign-in dialog supports GitHub only. Without OAuth credentials, local preview mode uses a clearly identified demo identity stored in browser local storage.
 
-After sign-in, **Submit result** prepares a GitHub issue containing the report URL, findings, and current `challenge.yaml`, `baseline.yaml`, and `config.yaml`. It opens a new tab for the participant to review and publish; the site never publishes silently.
+After sign-in, **Submit result** publishes a GitHub issue through `POST /api/submissions` using the participant's OAuth token. The report URL, findings, and current `challenge.yaml`, `baseline.yaml`, and `config.yaml` are included. Only a successful GitHub response marks the day as submitted. Local demo mode retains the explicit prefilled-issue handoff.
 
-The TypeScript server exposes `GET /api/auth/session`, `GET /api/auth/github`, `GET /api/auth/github/callback`, `POST /api/auth/logout`, and `GET /api/health`. OAuth uses a short-lived signed state, exchanges the authorization code on the server, and stores the session in an HttpOnly cookie. OAuth access tokens are not sent to browser code.
+The TypeScript server exposes OAuth routes, `GET /api/health`, `GET /api/leaderboard`, and `GET`/`POST /api/submissions`. OAuth uses a short-lived signed state and exchanges the authorization code on the server. The GitHub token is AES-256-GCM encrypted inside the HttpOnly session cookie and is never exposed to browser code or session JSON.
 
-Set credentials through environment variables before `pnpm start`; see `server/.env.example`. GitHub uses its standard OAuth endpoints and the `read:user` scope. Client secrets must never be added to static files or committed to Git.
+The leaderboard aggregates public issues with `submission` and `day-N` labels. Verified submission days are restored to the signed-in participant from GitHub.
+
+Set credentials through environment variables before `pnpm start`; see `server/.env.example`. GitHub uses its standard OAuth endpoints and the `read:user public_repo` scopes so the server can create issues on the participant's behalf. Client secrets must never be added to static files or committed to Git.
 
 ## Locales
 

@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,8 @@ const port = Number(process.env.PORT || 4173);
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const production = process.env.NODE_ENV === "production";
 const sessionSecret = process.env.SESSION_SECRET || "advent-of-load-local-development-only";
+const repository = process.env.GITHUB_REPOSITORY || "Perfscale/advent-of-load-2026-2027";
+const encryptionKey = createHash("sha256").update(sessionSecret).digest();
 
 type OAuthProvider = {
   clientId: string;
@@ -23,7 +25,7 @@ function providerConfig(provider: string): OAuthProvider | null {
   const clientId = process.env[`${prefix}_CLIENT_ID`];
   const clientSecret = process.env[`${prefix}_CLIENT_SECRET`];
   if (!clientId || !clientSecret || provider !== "github") return null;
-  const defaults = { authorizeUrl: "https://github.com/login/oauth/authorize", tokenUrl: "https://github.com/login/oauth/access_token", userUrl: "https://api.github.com/user", scope: "read:user" };
+  const defaults = { authorizeUrl: "https://github.com/login/oauth/authorize", tokenUrl: "https://github.com/login/oauth/access_token", userUrl: "https://api.github.com/user", scope: "read:user public_repo" };
   const config = { ...defaults, clientId, clientSecret };
   if (!config.authorizeUrl || !config.tokenUrl || !config.userUrl) return null;
   return config as OAuthProvider;
@@ -50,8 +52,29 @@ function verifyPayload(token = "") {
   } catch { return null; }
 }
 
+function sealSession(payload: object) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", encryptionKey, iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final()]);
+  return `${iv.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}.${encrypted.toString("base64url")}`;
+}
+
+function openSession(token = "") {
+  try {
+    const [iv, tag, encrypted] = token.split(".");
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey, Buffer.from(iv, "base64url"));
+    decipher.setAuthTag(Buffer.from(tag, "base64url"));
+    const payload = JSON.parse(Buffer.concat([decipher.update(Buffer.from(encrypted, "base64url")), decipher.final()]).toString("utf8"));
+    return payload.expires > Date.now() ? payload : null;
+  } catch { return null; }
+}
+
 function cookies(header = "") {
   return Object.fromEntries(header.split(";").map((part) => part.trim().split("=")).filter(([key, value]) => key && value).map(([key, ...value]) => [key, decodeURIComponent(value.join("="))]));
+}
+
+function requestSession(request: any) {
+  return openSession(cookies(request.headers.cookie).aol_session);
 }
 
 function sessionCookie(id: string) {
@@ -67,6 +90,114 @@ function safeReturnTo(value: string | null) {
   return value?.startsWith("/") && !value.startsWith("//") ? value : "/";
 }
 
+async function github(path: string, token?: string, options: Record<string, any> = {}) {
+  const response = await fetch(`https://api.github.com${path}`, {
+    ...options,
+    headers: {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "advent-of-load",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers,
+    },
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`GitHub returned ${response.status}: ${detail.slice(0, 300)}`);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+async function submissionIssues(token?: string) {
+  const issues = [];
+  for (let page = 1; page <= 10; page++) {
+    const batch = await github(`/repos/${repository}/issues?state=all&labels=submission&per_page=100&page=${page}`, token);
+    issues.push(...batch.filter((issue: any) => !issue.pull_request));
+    if (batch.length < 100) break;
+  }
+  return issues;
+}
+
+function issueDay(issue: any) {
+  const label = issue.labels.find((item: any) => /^day-(?:[1-9]|1\d|2[0-4])$/.test(item.name));
+  return label ? Number(label.name.slice(4)) : null;
+}
+
+function publicSubmission(issue: any) {
+  return { number: issue.number, url: issue.html_url, day: issueDay(issue), author: issue.user?.login, createdAt: issue.created_at };
+}
+
+async function handleSubmissions(request: any, response: any) {
+  const session = requestSession(request);
+  if (!session?.githubToken || !session?.login) {
+    json(response, 401, { error: "github_authentication_required" });
+    return;
+  }
+  if (request.method === "GET") {
+    const issues = await submissionIssues(session.githubToken);
+    const mine = issues.filter((issue) => issue.user?.login === session.login && issueDay(issue));
+    json(response, 200, { days: [...new Set(mine.map(issueDay))].sort((a, b) => Number(a) - Number(b)), submissions: mine.map(publicSubmission) });
+    return;
+  }
+  if (request.method !== "POST") {
+    json(response, 405, { error: "method_not_allowed" });
+    return;
+  }
+  let input;
+  try {
+    let raw = "";
+    for await (const chunk of request) {
+      raw += chunk;
+      if (raw.length > 512_000) throw new Error("payload_too_large");
+    }
+    input = JSON.parse(raw);
+  } catch {
+    json(response, 400, { error: "invalid_json" });
+    return;
+  }
+  const day = Number(input.day);
+  const report = String(input.report || "").trim();
+  const notes = String(input.notes || "").trim();
+  const configuration = String(input.configuration || "").trim();
+  if (!Number.isInteger(day) || day < 1 || day > 24 || !/^https?:\/\//.test(report) || !notes) {
+    json(response, 400, { error: "invalid_submission" });
+    return;
+  }
+  const body = [`## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, "", "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
+  const issue = await github(`/repos/${repository}/issues`, session.githubToken, {
+    method: "POST",
+    body: JSON.stringify({ title: `[Day ${String(day).padStart(2, "0")}] Submission`, body, labels: ["submission", `day-${day}`] }),
+  });
+  json(response, 201, { submission: publicSubmission(issue) });
+}
+
+async function handleLeaderboard(request: any, response: any) {
+  const session = requestSession(request);
+  const issues = await submissionIssues(session?.githubToken);
+  const participants = new Map();
+  for (const issue of issues) {
+    const login = issue.user?.login;
+    const day = issueDay(issue);
+    if (!login || !day) continue;
+    const participant = participants.get(login) || { handle: login, days: new Set(), latest: null };
+    participant.days.add(day);
+    if (!participant.latest || issue.created_at > participant.latest.createdAt) participant.latest = publicSubmission(issue);
+    participants.set(login, participant);
+  }
+  const standings = [...participants.values()].map((participant) => {
+    const days = [...participant.days].sort((a, b) => a - b);
+    let streak = 0;
+    let current = 0;
+    for (const day of days) {
+      current = day > 1 && participant.days.has(day - 1) ? current + 1 : 1;
+      streak = Math.max(streak, current);
+    }
+    return { handle: participant.handle, completed: days.length, streak, score: days.length * 100 + streak * 25, latest: participant.latest };
+  }).sort((a, b) => b.completed - a.completed || b.streak - a.streak || a.handle.localeCompare(b.handle));
+  json(response, 200, { participants: standings, repository: `https://github.com/${repository}` });
+}
+
 async function handleAuth(request: any, response: any, url: URL) {
   const match = url.pathname.match(/^\/api\/auth\/(github)(\/callback)?$/);
   if (!match) return false;
@@ -76,7 +207,6 @@ async function handleAuth(request: any, response: any, url: URL) {
     json(response, 503, { error: `${provider}_oauth_not_configured` });
     return true;
   }
-
   if (!callback) {
     const returnTo = safeReturnTo(url.searchParams.get("return"));
     const state = signPayload({ provider, returnTo, expires: Date.now() + 600_000 });
@@ -85,12 +215,11 @@ async function handleAuth(request: any, response: any, url: URL) {
     redirect.searchParams.set("redirect_uri", `${url.origin}/api/auth/${provider}/callback`);
     redirect.searchParams.set("response_type", "code");
     redirect.searchParams.set("state", state);
-    if (config.scope) redirect.searchParams.set("scope", config.scope);
+    redirect.searchParams.set("scope", config.scope);
     response.writeHead(302, { Location: redirect });
     response.end();
     return true;
   }
-
   const state = url.searchParams.get("state") || "";
   const pending = verifyPayload(state);
   const code = url.searchParams.get("code");
@@ -98,30 +227,19 @@ async function handleAuth(request: any, response: any, url: URL) {
     json(response, 400, { error: "invalid_oauth_state" });
     return true;
   }
-
   try {
     const tokenResponse = await fetch(config.tokenUrl, {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        code,
-        redirect_uri: `${url.origin}/api/auth/${provider}/callback`,
-        grant_type: "authorization_code",
-      }),
+      body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, code, redirect_uri: `${url.origin}/api/auth/${provider}/callback`, grant_type: "authorization_code" }),
     });
     if (!tokenResponse.ok) throw new Error(`Token exchange returned ${tokenResponse.status}`);
     const token = await tokenResponse.json();
     if (!token.access_token) throw new Error("OAuth provider returned no access token");
-    const userResponse = await fetch(config.userUrl, {
-      headers: { Accept: "application/json", Authorization: `Bearer ${token.access_token}`, "User-Agent": "advent-of-load" },
-    });
-    if (!userResponse.ok) throw new Error(`User request returned ${userResponse.status}`);
-    const profile = await userResponse.json();
-    const login = profile.login || profile.username || profile.name;
+    const profile = await github("/user", token.access_token);
+    const login = profile.login;
     if (!login) throw new Error("OAuth provider returned no username");
-    const session = signPayload({ provider, login, expires: Date.now() + 604_800_000 });
+    const session = sealSession({ provider, login, githubToken: token.access_token, expires: Date.now() + 604_800_000 });
     response.writeHead(302, { Location: pending.returnTo, "Set-Cookie": sessionCookie(session) });
     response.end();
   } catch (error) {
@@ -140,21 +258,35 @@ const mimeTypes: Record<string, string> = {
 export async function handleRequest(request: any, response: any) {
   const protocol = request.headers["x-forwarded-proto"] || "http";
   const url = new URL(request.url || "/", `${protocol}://${request.headers.host || "localhost"}`);
-  if (url.pathname === "/api/health") {
-    json(response, 200, { status: "ok", oauth: providers() });
+  try {
+    if (url.pathname === "/api/health") {
+      json(response, 200, { status: "ok", oauth: providers() });
+      return;
+    }
+    if (url.pathname === "/api/auth/session") {
+      const session = requestSession(request);
+      json(response, 200, { user: session ? { provider: session.provider, login: session.login } : null, providers: providers() });
+      return;
+    }
+    if (url.pathname === "/api/auth/logout" && request.method === "POST") {
+      response.writeHead(204, { "Set-Cookie": "aol_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" });
+      response.end();
+      return;
+    }
+    if (url.pathname === "/api/submissions") {
+      await handleSubmissions(request, response);
+      return;
+    }
+    if (url.pathname === "/api/leaderboard") {
+      await handleLeaderboard(request, response);
+      return;
+    }
+    if (await handleAuth(request, response, url)) return;
+  } catch (error) {
+    console.error("[api]", error instanceof Error ? error.message : error);
+    json(response, 502, { error: "github_api_error" });
     return;
   }
-  if (url.pathname === "/api/auth/session") {
-    const session = verifyPayload(cookies(request.headers.cookie).aol_session);
-    json(response, 200, { user: session || null, providers: providers() });
-    return;
-  }
-  if (url.pathname === "/api/auth/logout" && request.method === "POST") {
-    response.writeHead(204, { "Set-Cookie": "aol_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" });
-    response.end();
-    return;
-  }
-  if (await handleAuth(request, response, url)) return;
 
   try {
     let pathname = decodeURIComponent(url.pathname);

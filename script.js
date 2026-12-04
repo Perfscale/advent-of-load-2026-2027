@@ -89,23 +89,30 @@ function copy(challenge) {
   return { title: activeLocale === "ru" ? challenge.titleRu : challenge.title, industry: activeLocale === "ru" ? challenge.industryRu : challenge.industry, tag: activeLocale === "ru" ? challenge.tagRu : challenge.tag, time: `${challenge.time} ${activeLocale === "ru" ? "мин" : "min"}` };
 }
 
-function renderLeaderboard() {
-  const participants = [];
-  if (authUser) {
-    const latest = completed.size ? Math.max(...completed) : null;
-    let streak = 0;
-    while (completed.has(streak + 1)) streak++;
-    participants.push({ handle: authUser.login, name: t("leaderboard.you"), completed: completed.size, streak, latest, provider: authUser.provider, current: true });
+async function renderLeaderboard() {
+  const container = document.querySelector("#leaderboard-body");
+  try {
+    const response = await fetch("/api/leaderboard", { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error("leaderboard_unavailable");
+    const { participants } = await response.json();
+    const rows = participants.map((participant, index) => {
+      const current = authUser?.login === participant.handle;
+      const latest = participant.latest;
+      return `<tr class="${current ? "is-current" : ""}"><td><span class="rank-badge ${index < 3 ? `top-${index + 1}` : ""}">${String(index + 1).padStart(2, "0")}</span></td><td><div class="participant-cell"><span class="participant-avatar">${participant.handle.slice(0, 2).toUpperCase()}</span><div><b>@${participant.handle}</b><small>${current ? t("leaderboard.you") : "GitHub"}</small></div></div></td><td><div class="completion-cell"><span><b>${participant.completed}</b> / 24</span><div><i style="width:${(participant.completed / 24) * 100}%"></i></div></div></td><td><span class="streak-value">${participant.streak} ${t("leaderboard.days")}</span></td><td><strong class="score-value">${participant.score.toLocaleString(activeLocale === "ru" ? "ru-RU" : "en-US")}</strong></td><td><a class="latest-day" href="${latest.url}" target="_blank" rel="noreferrer" title="GitHub submission #${latest.number}">DAY ${String(latest.day).padStart(2, "0")} ↗</a></td></tr>`;
+    }).join("");
+    container.innerHTML = rows || `<tr><td colspan="6" class="leaderboard-empty">${t("leaderboard.empty")}</td></tr>`;
+  } catch {
+    container.innerHTML = `<tr><td colspan="6" class="leaderboard-empty">${t("leaderboard.unavailable")}</td></tr>`;
   }
-  participants.sort((a, b) => b.completed - a.completed || b.streak - a.streak || a.handle.localeCompare(b.handle));
-  const rows = participants.map((participant, index) => {
-    const score = participant.completed * 100 + participant.streak * 25;
-    const submissionUrl = participant.issue
-      ? `${AOL_REPOSITORY}/issues/${participant.issue}`
-      : `${AOL_REPOSITORY}/issues?q=${encodeURIComponent(`is:issue label:submission label:day-${participant.latest}`)}`;
-    return `<tr class="${participant.current ? "is-current" : ""}"><td><span class="rank-badge ${index < 3 ? `top-${index + 1}` : ""}">${String(index + 1).padStart(2, "0")}</span></td><td><div class="participant-cell"><span class="participant-avatar">${participant.handle.slice(0, 2).toUpperCase()}</span><div><b>@${participant.handle}</b><small>${participant.name}</small></div></div></td><td><div class="completion-cell"><span><b>${participant.completed}</b> / 24</span><div><i style="width:${(participant.completed / 24) * 100}%"></i></div></div></td><td><span class="streak-value">${participant.streak} ${t("leaderboard.days")}</span></td><td><strong class="score-value">${score.toLocaleString(activeLocale === "ru" ? "ru-RU" : "en-US")}</strong></td><td>${participant.latest ? `<a class="latest-day" href="${submissionUrl}" target="_blank" rel="noreferrer" title="GitHub submission">DAY ${String(participant.latest).padStart(2, "0")} ↗</a>` : `<span class="no-submissions">${t("leaderboard.noSubmissions")}</span>`}</td></tr>`;
-  }).join("");
-  document.querySelector("#leaderboard-body").innerHTML = rows || `<tr><td colspan="6" class="leaderboard-empty">${t("leaderboard.empty")}</td></tr>`;
+}
+
+async function syncVerifiedSubmissions() {
+  const response = await fetch("/api/submissions", { headers: { Accept: "application/json" } }).catch(() => null);
+  if (!response?.ok) return;
+  const result = await response.json();
+  result.days.forEach((day) => completed.add(day));
+  localStorage.setItem("advent-of-load-progress", JSON.stringify([...completed]));
+  renderCalendar();
 }
 
 function renderCalendar() {

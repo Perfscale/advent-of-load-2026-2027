@@ -62,7 +62,7 @@ function bindSubmission({ prefix, day, files, onSubmitted, reopen }) {
   document.querySelector("#submission-signin")?.addEventListener("click", () => { authContinuation = reopen; signIn(); });
   const form = document.querySelector(`#${prefix}-submission-form`);
   if (!form) return;
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const message = document.querySelector(`#${prefix}-submission-message`);
     if (!form.checkValidity()) {
@@ -76,11 +76,33 @@ function bindSubmission({ prefix, day, files, onSubmitted, reopen }) {
     const source = Object.entries(files).filter(([name]) => ["challenge.yaml", "baseline.yaml", "config.yaml"].includes(name));
     const configuration = source.flatMap(([name, content]) => [`# ${name}`, content || "# empty", ""]).join("\n");
     const dayLabel = `Day ${String(day).padStart(2, "0")}`;
+    const submitButton = form.querySelector("button[type=submit]");
+    submitButton.disabled = true;
+    message.className = "form-message";
+    message.textContent = t("submit.publishing");
+    if (authUser.remote) {
+      try {
+        const response = await fetch("/api/submissions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ day, report, notes, configuration }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "submission_failed");
+        message.className = "form-message success";
+        message.innerHTML = `${t("submit.published")} <a href="${result.submission.url}" target="_blank" rel="noreferrer">#${result.submission.number} ↗</a>`;
+        onSubmitted?.(result.submission);
+      } catch (error) {
+        message.className = "form-message error";
+        message.textContent = t("submit.error");
+        submitButton.disabled = false;
+      }
+      return;
+    }
     const url = `${AOL_REPOSITORY}/issues/new?${new URLSearchParams({ template: "submission.yml", title: `[${dayLabel}] Submission`, day: dayLabel, report, notes, configuration, labels: `submission,day-${day}` })}`;
     window.open(url, "_blank", "noopener,noreferrer");
     message.className = "form-message success";
     message.textContent = t("submit.githubSuccess");
-    form.querySelector("button[type=submit]").disabled = true;
     onSubmitted?.();
   });
 }
@@ -101,6 +123,9 @@ fetch("/api/auth/session", { headers: { Accept: "application/json" } }).then((re
 }).then((session) => {
   if (!session) return;
   authProviders = { github: Boolean(session.providers?.github) };
-  if (session.user?.provider === "github") authUser = { ...session.user, remote: true };
+  if (session.user?.provider === "github") {
+    authUser = { ...session.user, remote: true };
+    if (typeof syncVerifiedSubmissions === "function") syncVerifiedSubmissions();
+  }
   renderAuth();
 }).catch(() => {});
