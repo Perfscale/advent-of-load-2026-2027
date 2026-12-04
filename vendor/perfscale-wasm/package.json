@@ -1,0 +1,11 @@
+{
+  "name": "@perfscale/wasm-web",
+  "version": "0.33.0",
+  "description": "perfscale native step engine as WebAssembly — web target",
+  "license": "MIT OR Apache-2.0",
+  "repository": "https://github.com/Perfscale/perfscale",
+  "type": "module", "module": "perfscale_wasm.js",
+  
+  "types": "perfscale_wasm.d.ts",
+  "files": ["*.js", "*.cjs", "*.wasm", "*.d.ts"]
+}

@@ -22,17 +22,15 @@ function providerConfig(provider: string): OAuthProvider | null {
   const prefix = provider.toUpperCase();
   const clientId = process.env[`${prefix}_CLIENT_ID`];
   const clientSecret = process.env[`${prefix}_CLIENT_SECRET`];
-  if (!clientId || !clientSecret || !["github", "gitflic"].includes(provider)) return null;
-  const defaults = provider === "github"
-    ? { authorizeUrl: "https://github.com/login/oauth/authorize", tokenUrl: "https://github.com/login/oauth/access_token", userUrl: "https://api.github.com/user", scope: "read:user" }
-    : { authorizeUrl: process.env.GITFLIC_AUTHORIZE_URL, tokenUrl: process.env.GITFLIC_TOKEN_URL, userUrl: process.env.GITFLIC_USER_URL, scope: process.env.GITFLIC_OAUTH_SCOPE || "" };
+  if (!clientId || !clientSecret || provider !== "github") return null;
+  const defaults = { authorizeUrl: "https://github.com/login/oauth/authorize", tokenUrl: "https://github.com/login/oauth/access_token", userUrl: "https://api.github.com/user", scope: "read:user" };
   const config = { ...defaults, clientId, clientSecret };
   if (!config.authorizeUrl || !config.tokenUrl || !config.userUrl) return null;
   return config as OAuthProvider;
 }
 
 function providers() {
-  return { github: Boolean(providerConfig("github")), gitflic: Boolean(providerConfig("gitflic")) };
+  return { github: Boolean(providerConfig("github")) };
 }
 
 function signPayload(payload: object) {
@@ -70,7 +68,7 @@ function safeReturnTo(value: string | null) {
 }
 
 async function handleAuth(request: any, response: any, url: URL) {
-  const match = url.pathname.match(/^\/api\/auth\/(github|gitflic)(\/callback)?$/);
+  const match = url.pathname.match(/^\/api\/auth\/(github)(\/callback)?$/);
   if (!match) return false;
   const [, provider, callback] = match;
   const config = providerConfig(provider);
@@ -140,7 +138,8 @@ const mimeTypes: Record<string, string> = {
 };
 
 export async function handleRequest(request: any, response: any) {
-  const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+  const protocol = request.headers["x-forwarded-proto"] || "http";
+  const url = new URL(request.url || "/", `${protocol}://${request.headers.host || "localhost"}`);
   if (url.pathname === "/api/health") {
     json(response, 200, { status: "ok", oauth: providers() });
     return;

@@ -1,5 +1,7 @@
 const params = new URLSearchParams(location.search);
 const day = Math.min(8, Math.max(1, Number(params.get("day")) || 1));
+const localDevelopment = ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
+const challengeAvailable = localDevelopment || Date.now() >= Date.UTC(2026, 11, day, 9, 0, 0);
 const titles = {
   en: { 1: "The Black Friday checkout", 2: "Payday at the digital bank", 3: "The silent payment failures", 4: "GraphQL search: errors behind HTTP 200", 5: "WebSocket market data fan-out", 6: "gRPC wallet under load", 7: "NATS order events roundtrip", 8: "LLM support copilot: first token" },
   ru: { 1: "Black Friday: оплата заказа", 2: "Зарплатный день в digital-банке", 3: "Скрытые сбои платежей", 4: "GraphQL: ошибки за статусом HTTP 200", 5: "WebSocket: fan-out рыночных данных", 6: "gRPC-кошелёк под нагрузкой", 7: "NATS: roundtrip событий заказа", 8: "LLM-копилот: время первого токена" },
@@ -117,7 +119,6 @@ try { files = { ...files, ...JSON.parse(localStorage.getItem(storageKey) || "{}"
 let activeFile = "challenge.yaml";
 let openFiles = ["challenge.yaml"];
 let splitFile = null;
-let runTimer;
 const commandHistory = [];
 let historyIndex = 0;
 let terminalHeight = Math.min(500, Math.max(120, Number(localStorage.getItem("advent-of-load-terminal-height")) || 190));
@@ -185,7 +186,14 @@ function fileTemplate(file, nested = false) {
 }
 
 function renderWorkspacePage() {
-  clearTimeout(runTimer);
+  if (!challengeAvailable) {
+    document.title = `${t("page.lockedTitle")} — Advent of Load`;
+    document.querySelector("#workspace-day").textContent = `DAY ${String(day).padStart(2, "0")}`;
+    document.querySelector("#workspace-title").textContent = t("page.lockedTitle");
+    document.querySelector("#workspace-root").innerHTML = `<div class="workspace-intro"><h2>${t("page.lockedTitle")}</h2><p>${t("page.lockedDescription")}</p></div>`;
+    document.querySelector("#page-submit").disabled = true;
+    return;
+  }
   if (/^task\/(ru|en)\.md$/.test(activeFile)) {
     const nextTask = `task/${activeLocale}.md`;
     openFiles = openFiles.map((file) => file === activeFile ? nextTask : file);
@@ -692,15 +700,6 @@ function runApplicationScript(command) {
   return true;
 }
 
-function configuredDurationMs(config) {
-  const duration = config.match(/^duration:\s*((?:\d+(?:\.\d+)?(?:ms|s|m|h))+)\s*$/m)?.[1];
-  if (!duration) return 0;
-  return [...duration.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h)/g)].reduce((total, match) => {
-    const multiplier = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000 }[match[2]];
-    return total + Number(match[1]) * multiplier;
-  }, 0);
-}
-
 function executeCommand(command) {
   const output = document.querySelector("#terminal-output");
   const input = document.querySelector("#terminal-command");
@@ -751,7 +750,7 @@ function executeCommand(command) {
   }
   if (runApplicationScript(command)) return;
   if (command === "help" || command === "perfscale --help" || command === "perfscale -h" || command === "perfscale") { appendTerminal(command === "help" ? `${perfscaleHelp()}\n\nShell: pnpm install/start, man <topic>, curl <url>, wget [-O file] <url>, ls, cat <file>, pwd, clear, history` : perfscaleHelp()); return; }
-  if (command === "perfscale --version" || command === "perfscale -v") { appendTerminal("perfscale/0.32.0 webcontainer-mock"); return; }
+  if (command === "perfscale --version" || command === "perfscale -v") { appendTerminal("perfscale/0.33.0 wasm32-unknown-unknown"); return; }
   if (command === "ls") { appendTerminal(`${Object.keys(files).filter((file) => !file.includes("/")).join("  ")}  app/  task/  results/`); return; }
   if (command === "pwd") { appendTerminal(`/home/advent/day-${String(day).padStart(2, "0")}`); return; }
   if (command === "history") { appendTerminal(commandHistory.map((item, index) => `${String(index + 1).padStart(3, " ")}  ${item}`).join("\n")); return; }
@@ -773,23 +772,11 @@ function executeCommand(command) {
       if (file === activeFile) validateActiveFile();
       return;
     }
-    const durationMs = configuredDurationMs(files[configFile]);
-    const durationLabel = files[configFile].match(/^duration:\s*(\S+)\s*$/m)?.[1] || "profile duration";
     button.disabled = true;
     input.disabled = true;
     button.textContent = t("workspace.running");
     document.querySelector("#terminal-status").textContent = "RUNNING";
-    appendTerminal(`✓ Load profile validated\n✓ Simulated traffic for ${durationLabel} · config honored\n  This preview uses a timer, not the PerfScale engine.`);
-    runTimer = setTimeout(() => {
-      const isBaseline = file === "baseline.yaml";
-      appendTerminal(isBaseline ? "✓ Baseline complete\n  250 rps · p95 180 ms · errors 0.12%\n  Saved to results/baseline.json" : "✓ Challenge run complete\n  1,200 rps · p95 842 ms · errors 2.41%\n  Thresholds: 2 failed · Saved to results/run.json");
-      updateRunButton();
-      button.disabled = false;
-      input.disabled = false;
-      input.focus();
-      document.querySelector("#terminal-status").textContent = isBaseline ? "BASELINE PASS" : "RUN COMPLETE";
-      appendOutput(isBaseline ? "Baseline passed · 250 rps · p95 180 ms" : "Challenge finished · thresholds failed · results/run.json updated");
-    }, durationMs);
+    runWithEngine(file, configFile);
     return;
   }
   if (command.startsWith("perfscale ")) { appendTerminal(`✗ Unknown PerfScale command: ${command.slice(10)}\nRun 'perfscale --help' for usage.`); return; }
@@ -831,4 +818,81 @@ for (const locale of ["ru", "en"]) {
     files[path] = content;
     if (activeFile === path) renderWorkspacePage();
   }).catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
+// PerfScale 0.33.0 native step engine, loaded lazily from the vendored
+// WebAssembly build. Files and reporters use the in-memory workspace bridge.
+// ---------------------------------------------------------------------------
+
+let perfscaleEngine;
+function loadPerfscaleEngine() {
+  perfscaleEngine ??= import("./vendor/perfscale-wasm/perfscale_wasm.js")
+    .then(async (mod) => {
+      await mod.default();
+      return mod;
+    })
+    .catch((error) => {
+      console.warn("[workspace] PerfScale wasm engine unavailable, using the simulation:", error);
+      return null;
+    });
+  return perfscaleEngine;
+}
+
+// The engine's file actions and reporters (`results/run.json`) read and
+// write the workspace's in-memory files through this bridge.
+function installWorkspaceFsBridge() {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const missing = (path) => Object.assign(new Error(`ENOENT: no such file '${path}'`), { code: "ENOENT" });
+  const key = (path) => String(path).replace(/^\.\//, "");
+  globalThis.__perfscaleHost = {
+    readFile: (path) => {
+      if (!(key(path) in files)) throw missing(path);
+      return encoder.encode(files[key(path)]);
+    },
+    writeFile: (path, bytes) => { files[key(path)] = decoder.decode(bytes); },
+    appendFile: (path, bytes) => { files[key(path)] = (files[key(path)] || "") + decoder.decode(bytes); },
+    removeFile: (path) => { delete files[key(path)]; },
+    stat: (path) => {
+      if (!(key(path) in files)) throw missing(path);
+      return { size: encoder.encode(files[key(path)]).length, mtimeMs: Date.now() };
+    },
+  };
+}
+
+function finishRun(status, output) {
+  const button = document.querySelector("#run-baseline");
+  const input = document.querySelector("#terminal-command");
+  updateRunButton();
+  button.disabled = false;
+  input.disabled = false;
+  input.focus();
+  document.querySelector("#terminal-status").textContent = status;
+  appendOutput(output);
+}
+
+async function runWithEngine(file, configFile) {
+  const engine = await loadPerfscaleEngine();
+  if (!engine) {
+    appendTerminal("✗ PerfScale WASM 0.33.0 could not be loaded. Check the network and reload the workspace.");
+    finishRun("ENGINE UNAVAILABLE", "PerfScale WASM 0.33.0 failed to load");
+    return true;
+  }
+  installWorkspaceFsBridge();
+  appendTerminal(`✓ Load profile validated\n▶ PerfScale engine ${engine.version()} (WebAssembly) · ${file}`);
+  let code;
+  try {
+    code = await engine.run(files[file], files[configFile], {
+      quiet: true,
+      onLine: (source, text) => appendTerminal(source === "system" ? `[system] ${text}` : text),
+    });
+  } catch (error) {
+    appendTerminal(`✗ ${error && error.message ? error.message : error}`);
+    finishRun("RUN FAILED", `Engine error: ${error && error.message ? error.message : error}`);
+    return true;
+  }
+  const status = code === 0 ? (file === "baseline.yaml" ? "BASELINE PASS" : "RUN COMPLETE") : "THRESHOLDS FAILED";
+  finishRun(status, `${file} finished · exit ${code}`);
+  return true;
 }

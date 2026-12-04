@@ -63,6 +63,12 @@ Object.assign(challengeDetails, {
   },
 });
 
+Object.assign(challengeDetails, window.AOL_EXTENDED_DETAILS);
+
+const localDevelopment = ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
+function challengeAvailable(day) {
+  return localDevelopment || Date.now() >= Date.UTC(2026, 11, day, 9, 0, 0);
+}
 const grid = document.querySelector("#calendar-grid");
 const dialog = document.querySelector("#challenge-dialog");
 const dialogContent = document.querySelector("#dialog-content");
@@ -73,7 +79,6 @@ let activeTab = "brief";
 let toastTimer;
 let baselineTimer;
 const workspaceSessions = new Map();
-
 const icons = {
   locked: '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
   arrow: '<svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>',
@@ -84,16 +89,37 @@ function copy(challenge) {
   return { title: activeLocale === "ru" ? challenge.titleRu : challenge.title, industry: activeLocale === "ru" ? challenge.industryRu : challenge.industry, tag: activeLocale === "ru" ? challenge.tagRu : challenge.tag, time: `${challenge.time} ${activeLocale === "ru" ? "мин" : "min"}` };
 }
 
+function renderLeaderboard() {
+  const participants = [];
+  if (authUser) {
+    const latest = completed.size ? Math.max(...completed) : null;
+    let streak = 0;
+    while (completed.has(streak + 1)) streak++;
+    participants.push({ handle: authUser.login, name: t("leaderboard.you"), completed: completed.size, streak, latest, provider: authUser.provider, current: true });
+  }
+  participants.sort((a, b) => b.completed - a.completed || b.streak - a.streak || a.handle.localeCompare(b.handle));
+  const rows = participants.map((participant, index) => {
+    const score = participant.completed * 100 + participant.streak * 25;
+    const submissionUrl = participant.issue
+      ? `${AOL_REPOSITORY}/issues/${participant.issue}`
+      : `${AOL_REPOSITORY}/issues?q=${encodeURIComponent(`is:issue label:submission label:day-${participant.latest}`)}`;
+    return `<tr class="${participant.current ? "is-current" : ""}"><td><span class="rank-badge ${index < 3 ? `top-${index + 1}` : ""}">${String(index + 1).padStart(2, "0")}</span></td><td><div class="participant-cell"><span class="participant-avatar">${participant.handle.slice(0, 2).toUpperCase()}</span><div><b>@${participant.handle}</b><small>${participant.name}</small></div></div></td><td><div class="completion-cell"><span><b>${participant.completed}</b> / 24</span><div><i style="width:${(participant.completed / 24) * 100}%"></i></div></div></td><td><span class="streak-value">${participant.streak} ${t("leaderboard.days")}</span></td><td><strong class="score-value">${score.toLocaleString(activeLocale === "ru" ? "ru-RU" : "en-US")}</strong></td><td>${participant.latest ? `<a class="latest-day" href="${submissionUrl}" target="_blank" rel="noreferrer" title="GitHub submission">DAY ${String(participant.latest).padStart(2, "0")} ↗</a>` : `<span class="no-submissions">${t("leaderboard.noSubmissions")}</span>`}</td></tr>`;
+  }).join("");
+  document.querySelector("#leaderboard-body").innerHTML = rows || `<tr><td colspan="6" class="leaderboard-empty">${t("leaderboard.empty")}</td></tr>`;
+}
+
 function renderCalendar() {
   grid.innerHTML = challenges.map((challenge) => {
     const localized = copy(challenge);
     const isComplete = completed.has(challenge.day);
-    const state = isComplete ? "completed" : challenge.available ? "available" : "locked";
-    const icon = isComplete ? icons.check : challenge.available ? icons.arrow : icons.locked;
-    return `<button class="challenge-card ${state}" data-day="${challenge.day}" data-category="${challenge.category}" ${challenge.available ? "" : 'aria-disabled="true"'} aria-label="Day ${challenge.day}: ${localized.title}">
+    const available = challengeAvailable(challenge.day);
+    const state = isComplete ? "completed" : available ? "available" : "locked";
+    const icon = isComplete ? icons.check : available ? icons.arrow : icons.locked;
+    return `<button class="challenge-card ${state}" data-day="${challenge.day}" data-category="${challenge.category}" ${available ? "" : 'aria-disabled="true"'} aria-label="Day ${challenge.day}: ${localized.title}">
       <div class="card-top"><span class="day-number">DAY ${String(challenge.day).padStart(2, "0")}</span><span class="card-state">${icon}</span></div><span class="card-industry">${localized.industry}</span><h3>${localized.title}</h3><div class="card-bottom"><span class="card-tag">${localized.tag}</span><span class="card-time">${localized.time}</span></div></button>`;
   }).join("");
   updateProgress();
+  renderLeaderboard();
 }
 
 function updateProgress() {
@@ -188,7 +214,7 @@ function renderChallenge(tab = activeTab) {
   activeTab = tab;
   clearTimeout(baselineTimer);
   const localized = copy(challenge);
-  const details = challengeDetails[activeDay][activeLocale];
+  const details = challengeDetails[activeDay]?.[activeLocale];
   const body = tab === "workspace" ? workspaceTemplate() : tab === "submit" ? submitTemplate() : briefTemplate(challenge, details);
   dialogContent.innerHTML = `<div class="dialog-meta">DAY ${String(activeDay).padStart(2, "0")} <span>${localized.industry}</span> <span>${localized.time}</span></div><h2>${localized.title}</h2><div class="dialog-tabs" role="tablist"><button role="tab" data-tab="brief" aria-selected="${tab === "brief"}" class="${tab === "brief" ? "active" : ""}">${t("dialog.brief")}</button><button role="tab" data-tab="workspace" aria-selected="${tab === "workspace"}" class="${tab === "workspace" ? "active" : ""}">${t("dialog.workspace")}</button><button role="tab" data-tab="submit" aria-selected="${tab === "submit"}" class="${tab === "submit" ? "active" : ""}">${t("dialog.submit")}</button></div><div class="dialog-tab-content">${body}</div>`;
   dialogContent.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => renderChallenge(button.dataset.tab)));
@@ -221,7 +247,7 @@ function renderChallenge(tab = activeTab) {
 }
 
 function openChallenge(day) {
-  if (!challenges.find((item) => item.day === day)?.available) return;
+  if (!challengeAvailable(day)) return;
   activeDay = day;
   activeTab = "brief";
   renderChallenge();
@@ -267,6 +293,7 @@ grid.addEventListener("click", (event) => {
   if (card) openChallenge(Number(card.dataset.day));
 });
 
+document.addEventListener("advent-auth-changed", renderLeaderboard);
 document.querySelectorAll("[data-open-challenge]").forEach((button) => button.addEventListener("click", () => openChallenge(Number(button.dataset.openChallenge))));
 document.querySelectorAll("[data-locale]").forEach((button) => button.addEventListener("click", () => setLocale(button.dataset.locale)));
 document.querySelectorAll(".filter").forEach((button) => {

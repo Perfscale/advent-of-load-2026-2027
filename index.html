@@ -23,10 +23,10 @@
       </div>
     </header>
 
-    <aside class="standalone-strip"><div class="container"><span data-i18n="standalone.label">Standalone open-source season · 2026—2027</span><div><a href="https://github.com/perfscale/advent-of-load-2026-2027" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://gitflic.ru/project/perfscale/advent-of-load-2026-2027" target="_blank" rel="noreferrer"><span data-i18n="standalone.mirror">GitFlic mirror</span> ↗</a></div></div></aside>
+    <aside class="standalone-strip"><div class="container"><span data-i18n="standalone.label">Standalone open-source season · 2026—2027</span><div><a href="https://github.com/perfscale/advent-of-load-2026-2027" target="_blank" rel="noreferrer">GitHub ↗</a></div></div></aside>
     <main>
       <section class="hero">
-        <div class="hero-grid" aria-hidden="true"></div><div class="hero-glow" aria-hidden="true"></div>
+        <div class="hero-grid" aria-hidden="true"></div><div class="hero-glow" aria-hidden="true"></div><div class="hero-snow" aria-hidden="true"></div>
         <div class="container hero-layout">
           <div class="hero-copy">
             <div class="eyebrow"><span class="pulse"></span><span data-i18n="hero.eyebrow">ADVENT OF LOAD · SEASON 2026—2027</span></div>
@@ -46,9 +46,16 @@
       </section>
 
       <section class="challenge-section" id="challenges"><div class="container">
+        <div class="holiday-garland" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="section-heading"><div><span class="section-kicker" data-i18n="calendar.kicker">YOUR DECEMBER, DEPLOYED</span><h2 data-i18n="calendar.title">24 incidents. One calendar.</h2><p data-i18n="calendar.description">A new production scenario unlocks every day. No slides, just systems.</p></div><div class="progress-summary"><span><b id="completed-count">0</b> / 24 <span data-i18n="calendar.completed">completed</span></span><div class="progress-track"><i id="progress-bar"></i></div></div></div>
         <div class="calendar-toolbar"><div class="filters" role="group" aria-label="Filter challenges"><button class="filter active" data-filter="all"><span data-i18n="filters.all">All challenges</span> <span>24</span></button><button class="filter" data-filter="load" data-i18n="filters.load">Load testing</button><button class="filter" data-filter="sre" data-i18n="filters.sre">SRE & observability</button><button class="filter" data-filter="scale" data-i18n="filters.scale">Scalability</button></div><span class="calendar-legend"><i></i><span data-i18n="calendar.available">Available now</span></span></div>
         <div class="calendar-grid" id="calendar-grid"></div>
+      </div></section>
+
+      <section class="leaderboard-section" id="leaderboard"><div class="container">
+        <div class="section-heading"><div><span class="section-kicker" data-i18n="leaderboard.kicker">SEASON STANDINGS</span><h2 data-i18n="leaderboard.title">The community under load.</h2><p data-i18n="leaderboard.description">Progress from public challenge submissions. Every verified day counts.</p></div><div class="leaderboard-season"><i></i><span data-i18n="leaderboard.live">SEASON 2026—2027</span></div></div>
+        <div class="leaderboard-wrap"><table class="leaderboard-table"><thead><tr><th data-i18n="leaderboard.rank">Rank</th><th data-i18n="leaderboard.participant">Participant</th><th data-i18n="leaderboard.completed">Completed</th><th data-i18n="leaderboard.streak">Streak</th><th data-i18n="leaderboard.score">Score</th><th data-i18n="leaderboard.latest">Latest submission</th></tr></thead><tbody id="leaderboard-body"></tbody></table></div>
+        <div class="leaderboard-footer"><span data-i18n="leaderboard.note">Preview standings use sample participants; your row reflects local progress.</span><div class="leaderboard-links"><a href="https://github.com/Perfscale/advent-of-load-2026-2027/issues?q=is%3Aissue+label%3Asubmission" target="_blank" rel="noreferrer">GitHub submissions ↗</a></div></div>
       </div></section>
 
       <section class="how-section" id="how-it-works"><div class="container"><div class="section-kicker" data-i18n="how.kicker">FROM INCIDENT TO INSIGHT</div><h2 data-i18n="how.title">Learn by doing. Not by watching.</h2><div class="steps-grid">
@@ -61,6 +68,6 @@
     <footer class="site-footer"><div class="container footer-inner"><a class="brand" href="#"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>perfscale</span></a><p data-i18n="footer.tagline">Performance engineering is a team sport.</p><span data-i18n="footer.copyright">Made for the OSS community · 2026</span></div></footer>
     <dialog class="challenge-dialog" id="challenge-dialog"><button class="dialog-close" aria-label="Close challenge">×</button><div id="dialog-content"></div></dialog>
     <div class="toast" id="toast" role="status"></div>
-    <script src="i18n.js"></script><script src="auth.js"></script><script src="script.js"></script>
+    <script src="i18n.js"></script><script src="auth.js"></script><script src="challenge-details-extended.js"></script><script src="script.js"></script>
   </body>
 </html>
