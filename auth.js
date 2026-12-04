@@ -74,13 +74,9 @@ function bindSubmission({ prefix, day, files, onSubmitted, reopen }) {
     const report = form.elements.report.value;
     const notes = form.elements.notes.value;
     const source = Object.entries(files).filter(([name]) => ["challenge.yaml", "baseline.yaml", "config.yaml"].includes(name));
-    const body = [
-      `## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, "", "### Root cause and evidence", notes, "",
-      "### Configuration", ...source.flatMap(([name, content]) => [`<details><summary>${name}</summary>`, "", "```yaml", content || "# empty", "```", "</details>", ""]),
-      "Submitted from the Advent of Load workspace.",
-    ].join("\n");
-    const title = `[Day ${String(day).padStart(2, "0")}] Submission`;
-    const url = `${AOL_REPOSITORY}/issues/new?${new URLSearchParams({ title, body, labels: `submission,day-${day}` })}`;
+    const configuration = source.flatMap(([name, content]) => [`# ${name}`, content || "# empty", ""]).join("\n");
+    const dayLabel = `Day ${String(day).padStart(2, "0")}`;
+    const url = `${AOL_REPOSITORY}/issues/new?${new URLSearchParams({ template: "submission.yml", title: `[${dayLabel}] Submission`, day: dayLabel, report, notes, configuration, labels: `submission,day-${day}` })}`;
     window.open(url, "_blank", "noopener,noreferrer");
     message.className = "form-message success";
     message.textContent = t("submit.githubSuccess");

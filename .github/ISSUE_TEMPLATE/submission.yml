@@ -1,0 +1,73 @@
+name: Advent of Load submission
+description: Submit a verified solution for one challenge day
+title: "[Day 01] Submission"
+labels:
+  - submission
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for participating in Advent of Load 2026—2027. Include enough evidence for another participant to reproduce your investigation.
+  - type: dropdown
+    id: day
+    attributes:
+      label: Challenge day
+      description: Select the day this submission solves.
+      options:
+        - Day 01
+        - Day 02
+        - Day 03
+        - Day 04
+        - Day 05
+        - Day 06
+        - Day 07
+        - Day 08
+        - Day 09
+        - Day 10
+        - Day 11
+        - Day 12
+        - Day 13
+        - Day 14
+        - Day 15
+        - Day 16
+        - Day 17
+        - Day 18
+        - Day 19
+        - Day 20
+        - Day 21
+        - Day 22
+        - Day 23
+        - Day 24
+    validations:
+      required: true
+  - type: input
+    id: report
+    attributes:
+      label: Report URL
+      description: Public report or dashboard with metrics and evidence.
+      placeholder: https://example.com/reports/day-01
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Root cause and evidence
+      description: Explain the bottleneck, your measurements, and how the result meets the acceptance criteria.
+      placeholder: The first saturated component was… I confirmed this by…
+    validations:
+      required: true
+  - type: textarea
+    id: configuration
+    attributes:
+      label: PerfScale configuration
+      description: Include challenge.yaml, baseline.yaml, and config.yaml. Keep secrets and personal data out of the issue.
+      render: yaml
+    validations:
+      required: false
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Publication check
+      options:
+        - label: I confirm that this submission contains only test data and no credentials or private information.
+          required: true

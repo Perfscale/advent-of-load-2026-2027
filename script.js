@@ -147,6 +147,7 @@ function getWorkspaceSession() {
       files: {
         "challenge.yaml": `name: day-${String(activeDay).padStart(2, "0")}-${activeDay === 1 ? "black-friday" : activeDay === 2 ? "payday" : "payment-tail"}\ndescription: Advent of Load challenge\n\ntarget:\n  url: http://localhost:3000\n  endpoints:\n    - GET /api/products\n    - POST /api/checkout\n\nload:\n  executor: ramping-arrival-rate\n  startRate: 250\n  timeUnit: 1s\n  stages:\n    - target: ${targetRps}\n      duration: 5m\n    - target: ${targetRps}\n      duration: 10m\n\nthresholds:\n  http_req_failed: rate < 0.01\n  http_req_duration: p(95) < 500\n`,
         "baseline.yaml": `name: baseline\ntarget:\n  url: http://localhost:3000\n\nload:\n  executor: constant-arrival-rate\n  rate: 250\n  duration: 3m\n\noutput:\n  json: results/baseline.json\n`,
+        "config.yaml": `vus: 50\nduration: 3m\n\nreport:\n  reporters:\n    - use: std/report/json@v1\n      with: { path: results/run.json }\n`,
         "checkout.js": `export async function checkout(cart) {\n  const session = await redis.get(cart.sessionId);\n  const order = await db.orders.create({\n    items: cart.items,\n    status: 'pending',\n  });\n\n  const payment = await paymentProvider.authorize({\n    orderId: order.id,\n    amount: cart.total,\n  });\n\n  return { order, payment, session };\n}\n`,
         "baseline.json": `{\n  "rps": 250,\n  "latency": { "p50": 82, "p95": 180, "p99": 260 },\n  "errorRate": 0.0012,\n  "status": "passed"\n}\n`,
       },
@@ -161,7 +162,7 @@ function editorEscape(value) {
 
 function workspaceTemplate() {
   const session = getWorkspaceSession();
-  const files = ["challenge.yaml", "baseline.yaml", "checkout.js", "baseline.json"];
+  const files = ["challenge.yaml", "baseline.yaml", "config.yaml", "checkout.js", "baseline.json"];
   return `<div class="workspace-intro compact"><span class="section-kicker">${t("workspace.kicker")}</span><p>${t("workspace.description")}</p><a class="button button-secondary workspace-full-link" href="workspace.html?day=${activeDay}&lang=${activeLocale}" target="_blank" rel="noopener">${t("dialog.fullWorkspace")}</a></div>
     <div class="ide-shell">
       <div class="ide-titlebar"><div class="ide-window-dots"><i></i><i></i><i></i></div><span>advent-of-load / day-${String(activeDay).padStart(2, "0")}</span><div class="ide-run-controls"><span id="terminal-status">${t("workspace.ready")}</span><button id="run-baseline">▶ ${t("workspace.run")}</button></div></div>
