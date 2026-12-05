@@ -24,3 +24,6 @@
 1. Используйте `std/graphql@v1` в `challenge.yaml` и проверьте схему через introspection или `schema_file`.
 2. Запустите baseline и challenge через `perfscale run -f <file> -c config.yaml`.
 3. Изучите `results/run.json` и отправьте вывод через **Submit result**.
+
+## Инцидент и приёмка
+Включите **System Stats → Inject incident**, чтобы воспроизвести деградацию. Решение принимается только после прохождения всех проверок **GATE** на основе созданного `report@v1`.

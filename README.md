@@ -16,11 +16,13 @@ Open http://localhost:4173. Node 22.6+ runs `index.ts` directly, so there is no 
 
 The site uses plain HTML, CSS, and JavaScript. It includes responsive layouts, 24 complete English and Russian briefs, a browser workspace, GitHub submission handoff, and progress saved in browser local storage.
 
-## PerfScale WASM 0.33
+## PerfScale WASM 0.27
 
-`vendor/perfscale-wasm` contains the `@perfscale/wasm-web` 0.33.0 runtime. `perfscale run -f <test.yaml> -c config.yaml` executes the real native PerfScale step engine compiled to WebAssembly, including its load schedules, checks, thresholds, and reporters. There is no timer-based fallback.
+`vendor/perfscale-wasm-nodejs` contains the Node.js WASM runtime. `perfscale run -f <test.yaml> -c config.yaml` executes the native PerfScale step engine compiled to WebAssembly, including load schedules, checks, thresholds, and reporters. There is no timer-based fallback.
 
-`npm run env:start` boots an isolated WebContainer and starts the challenge Node server on port 3000. `perfscale run` executes the Node.js WASM build inside the same container, so engine traffic stays on the container's localhost and does not depend on serverless request timeouts or browser CORS. COOP/COEP headers enable the container runtime, and both WASM targets are included in Vercel deployments. Protocols unsupported by the PerfScale WASM build itself still require a compatible external environment.
+`npm run env:start` boots an isolated WebContainer with the challenge server and engine on the same localhost. The host bridge provides real WebSocket, TCP, NATS, and HTTP/2 gRPC transports. `std/report/arrow@v1` produces a binary Apache Arrow IPC stream that Explorer preserves and downloads without UTF-8 conversion. UDP requires the native CLI because WebContainer does not provide `node:dgram`; dynamic gRPC descriptors/reflection and custom WASM components also remain native-only.
+
+Each challenge has an acceptance gate based on the generated `report@v1`: protocol steps, body assertions, failures, latency, and required artifacts. **System Stats → Inject incident** enables controlled latency/error injection; runtime counters are collected from the challenge process and protocols.
 
 ## Authentication and submissions
 

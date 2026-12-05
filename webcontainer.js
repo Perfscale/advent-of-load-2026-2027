@@ -9,7 +9,7 @@ function challengeServer(day) {
 window.bootChallengeServer = function bootChallengeServer({ day, onLine }) {
   bootPromise ??= (async () => {
     const container = await WebContainer.boot();
-    const runtimeFiles = ["cli.cjs", "host.cjs", "host-transports.cjs", "perfscale_wasm.js", "perfscale_wasm.d.ts", "perfscale_wasm_bg.wasm", "perfscale_wasm_bg.wasm.d.ts", "package.json"];
+    const runtimeFiles = ["cli.cjs", "host.cjs", "host-transports.cjs", "arrow.cjs", "perfscale_wasm.js", "perfscale_wasm.d.ts", "perfscale_wasm_bg.wasm", "perfscale_wasm_bg.wasm.d.ts", "package.json"];
     const runtime = Object.fromEntries(await Promise.all(runtimeFiles.map(async (name) => {
       const bytes = await fetch(`/vendor/perfscale-wasm-nodejs/${name}`).then((response) => response.arrayBuffer());
       return [name, { file: { contents: new Uint8Array(bytes) } }];

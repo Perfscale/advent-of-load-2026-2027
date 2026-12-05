@@ -25,3 +25,6 @@ Baseline 150 rps / 5 min → +150 rps every 3 min → capacity hold / 10 min
 2. Run `perfscale run -f baseline.yaml -c config.yaml`.
 3. Run `perfscale run -f challenge.yaml -c config.yaml`.
 4. Inspect `results/run.json` and submit your findings via **Submit result**.
+
+## Incident and acceptance
+Enable **System Stats → Inject incident** to reproduce the degradation. Your submission is accepted only after `challenge.yaml` passes every check in **GATE** using the generated `report@v1`.

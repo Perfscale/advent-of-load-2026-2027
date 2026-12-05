@@ -8,6 +8,7 @@
 //   websockets  createWebSocket → the `ws` npm package when installed:
 //               ping/pong, handshake headers, skipTLSVerify. Without it the
 //               engine falls back to the global WebSocket (no ping).
+//   transports  performAction → TCP/UDP sockets, NATS and HTTP/2 gRPC.
 //
 // `cli.cjs` requires this before loading the engine; embedders call
 // `require("./host.cjs").install()` themselves.
@@ -17,6 +18,7 @@ const http = require("http");
 const https = require("https");
 const { Readable } = require("stream");
 const { performAction } = require("./host-transports.cjs");
+const encodeArrowReport = (...args) => require("./arrow.cjs").encodeArrowReport(...args);
 
 // The engine tags requests of `insecure: true` steps with this header — but
 // only when the host advertises `insecureFetch` — and the fetch wrapper below
@@ -148,6 +150,7 @@ function install(target = globalThis) {
     insecureFetch: true,
     insecureHeader: INSECURE_HEADER,
     performAction,
+    encodeArrowReport,
     ...(WS ? { createWebSocket: makeCreateWebSocket(WS) } : {}),
   };
   return target.__perfscaleHost;

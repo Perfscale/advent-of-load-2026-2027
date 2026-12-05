@@ -58,7 +58,7 @@ function submissionTemplate(prefix) {
   return `<div class="submit-intro"><span class="section-kicker">${t("submit.kicker")}</span><h3>${t("submit.title")}</h3><p>${t("submit.githubDescription")}</p></div><div class="access-note"><span class="access-icon">GH</span><p><b>@${authEscape(authUser.login)}</b> · ${t("submit.githubAccess")}</p></div><form id="${prefix}-submission-form" class="submission-form"><label>${t("submit.url")}<input id="${prefix}-report-url" name="report" type="url" placeholder="https://app.perfscale.su/reports/…" required></label><label>${t("submit.notes")}<textarea id="${prefix}-submission-notes" name="notes" rows="5" placeholder="${t("submit.notesPlaceholder")}" required></textarea></label><div class="attached-artifacts"><span>↳ ${t("workspace.artifacts")}</span><b>GITHUB ISSUE</b></div><label class="consent-row"><input id="${prefix}-submission-consent" type="checkbox" required><span>${t("submit.consent")}</span></label><div id="${prefix}-submission-message" role="status"></div><button class="button button-primary" type="submit">${t("submit.githubButton")} ↗</button><p class="submit-repository">github.com/perfscale/advent-of-load-2026-2027</p></form>`;
 }
 
-function bindSubmission({ prefix, day, files, onSubmitted, reopen }) {
+function bindSubmission({ prefix, day, files, acceptance, onSubmitted, reopen }) {
   document.querySelector("#submission-signin")?.addEventListener("click", () => { authContinuation = reopen; signIn(); });
   const form = document.querySelector(`#${prefix}-submission-form`);
   if (!form) return;
@@ -86,7 +86,7 @@ function bindSubmission({ prefix, day, files, onSubmitted, reopen }) {
         const response = await fetch("/api/submissions", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ day, report, notes, configuration, agent }),
+          body: JSON.stringify({ day, report, notes, configuration, agent, acceptance }),
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "submission_failed");

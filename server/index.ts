@@ -170,8 +170,14 @@ async function handleSubmissions(request: any, response: any) {
     json(response, 400, { error: "invalid_submission" });
     return;
   }
+  const acceptance = input.acceptance;
+  if (acceptance?.day !== day || acceptance.pass !== true || !acceptance.runId || !Array.isArray(acceptance.checks) || !acceptance.checks.length || acceptance.checks.some((check: any) => check.pass !== true)) {
+    json(response, 400, { error: "acceptance_gate_required" });
+    return;
+  }
   const agentEvidence = agent ? ["", "### Agent execution", `**Agent:** ${agent.name}`, `**Model:** ${agent.model}`, `**Effort:** ${agent.effort} · ${agent.tokens.toLocaleString("en-US")} tokens`, ""] : [];
-  const body = [`## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, ...agentEvidence, "", "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
+  const acceptanceEvidence = ["### Acceptance gate", `**Run ID:** ${String(acceptance.runId)}`, `**p95:** ${Number(acceptance.p95).toFixed(1)} ms`, ...acceptance.checks.map((check: any) => `- ✅ ${String(check.label).slice(0, 300)}`), ""];
+  const body = [`## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, ...agentEvidence, "", ...acceptanceEvidence, "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
   const issue = await github(`/repos/${repository}/issues`, session.githubToken, {
     method: "POST",
     body: JSON.stringify({ title: `[Day ${String(day).padStart(2, "0")}] Submission`, body, labels: ["submission", `day-${day}`] }),

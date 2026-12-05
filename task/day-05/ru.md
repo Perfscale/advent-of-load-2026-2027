@@ -24,3 +24,6 @@
 1. Используйте `std/ws-connect@v1`, `std/ws-send@v1` и `std/ws-recv@v1`.
 2. Запустите baseline и challenge через `perfscale run -f <file> -c config.yaml`.
 3. Измерьте handshake и message RTT, затем отправьте вывод через **Submit result**.
+
+## Инцидент и приёмка
+Включите **System Stats → Inject incident**, чтобы воспроизвести деградацию. Решение принимается только после прохождения всех проверок **GATE** на основе созданного `report@v1`.

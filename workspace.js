@@ -118,7 +118,7 @@ function taskMarkdown(dayNumber, locale) {
     },
   }[locale][dayNumber];
   const [title, problem, architecture, baseline, target, profile] = dayNumber > 8 ? window.extendedTask(dayNumber, locale) : content;
-  return locale === "ru" ? `# День ${String(dayNumber).padStart(2, "0")}: ${title}\n\n## Проблема\n${problem}\n\n## Система\n\`${architecture}\`\n\n## Baseline\n${baseline}\n\n${taskBaselineTable(dayNumber, locale)}\n## Критерии приёма\n${target}\n${bodyRequirements(dayNumber, locale)}\n## Профиль нагрузки\n${profile}\n\n## Что нужно сделать\n1. Заполните \`challenge.yaml\` по схеме PerfScale.\n2. Запустите \`perfscale run -f baseline.yaml -c config.yaml\`.\n3. Запустите \`perfscale run -f challenge.yaml -c config.yaml\`.\n4. Изучите \`results/run.json\` и отправьте вывод через **Submit result**.\n` : `# Day ${String(dayNumber).padStart(2, "0")}: ${title}\n\n## Problem\n${problem}\n\n## System\n\`${architecture}\`\n\n## Baseline\n${baseline}\n\n${taskBaselineTable(dayNumber, locale)}\n## Acceptance criteria\n${target}\n${bodyRequirements(dayNumber, locale)}\n## Load profile\n${profile}\n\n## Your mission\n1. Complete \`challenge.yaml\` using the PerfScale schema.\n2. Run \`perfscale run -f baseline.yaml -c config.yaml\`.\n3. Run \`perfscale run -f challenge.yaml -c config.yaml\`.\n4. Inspect \`results/run.json\` and submit your findings via **Submit result**.\n`;
+  return locale === "ru" ? `# День ${String(dayNumber).padStart(2, "0")}: ${title}\n\n## Проблема\n${problem}\n\n## Система\n\`${architecture}\`\n\n## Baseline\n${baseline}\n\n${taskBaselineTable(dayNumber, locale)}\n## Критерии приёма\n${target}\n${bodyRequirements(dayNumber, locale)}\n## Профиль нагрузки\n${profile}\n\n## Что нужно сделать\n1. Заполните \`challenge.yaml\` по схеме PerfScale.\n2. Запустите \`perfscale run -f baseline.yaml -c config.yaml\`.\n3. Включите **System Stats → Inject incident**, воспроизведите деградацию и найдите bottleneck.\n4. Запустите \`perfscale run -f challenge.yaml -c config.yaml\` и пройдите вкладку **GATE**.\n5. Изучите \`results/run.json\` и отправьте вывод через **Submit result**.\n` : `# Day ${String(dayNumber).padStart(2, "0")}: ${title}\n\n## Problem\n${problem}\n\n## System\n\`${architecture}\`\n\n## Baseline\n${baseline}\n\n${taskBaselineTable(dayNumber, locale)}\n## Acceptance criteria\n${target}\n${bodyRequirements(dayNumber, locale)}\n## Load profile\n${profile}\n\n## Your mission\n1. Complete \`challenge.yaml\` using the PerfScale schema.\n2. Run \`perfscale run -f baseline.yaml -c config.yaml\`.\n3. Enable **System Stats → Inject incident**, reproduce the degradation and find the bottleneck.\n4. Run \`perfscale run -f challenge.yaml -c config.yaml\` and pass the **GATE** tab.\n5. Inspect \`results/run.json\` and submit your findings via **Submit result**.\n`;
 }
 
 function nativeBaselineForDay(dayNumber) {
@@ -166,7 +166,7 @@ const systemCapacity = {
   7: [5000, 3000, 1800, 1500],
   8: [300, 220, 120, 100, 500],
 }[day] || window.AOL_WORKSPACE_DAYS[day].architecture.map((_, index) => 1200 - index * 150);
-const systemStats = { running: false, rps: 0, errors: 0, p95: 0, cpu: 12, memory: 28, requests: 0 };
+const systemStats = { running: false, rps: 0, errors: 0, p95: 0, cpu: NaN, memory: NaN, requests: 0 };
 let systemStatsTimer;
 const apiDocumentation = window.apiDocumentationForDay(day);
 const defaultFiles = {
@@ -175,12 +175,13 @@ const defaultFiles = {
   "task/en.md": taskMarkdown(day, "en"),
   "challenge.yaml": "",
   "baseline.yaml": nativeBaselineForDay(day),
-  "config.yaml": `vus: 50\nduration: 3m\n\nreport:\n  reporters:\n    - use: std/report/json@v1\n      with: { path: results/run.json }\n`,
+  "config.yaml": `vus: 50\nduration: 3m\n\nreport:\n  reporters:\n    - use: std/report/json@v1\n      with: { path: results/run.json }\n${day === 10 ? "    - use: std/report/arrow@v1\n      with: { path: results/run.arrow }\n" : ""}`,
   "package.json": applicationPackageForDay(day),
   ...applicationExamplesForDay(day),
   "results/baseline.json": `{\n  "rps": 250,\n  "latency": { "p50": 82, "p95": 180, "p99": 260 },\n  "errorRate": 0.0012,\n  "status": "passed"\n}\n`,
 };
 let synchronizedResultFiles = new Set();
+let lastAcceptance = null;
 let diagnostics = [];
 let files = { ...defaultFiles };
 try { files = { ...files, ...JSON.parse(localStorage.getItem(storageKey) || "{}") }; } catch {}
@@ -253,9 +254,13 @@ function tabsTemplate() {
   return openFiles.map((file) => `<button data-open-file="${file}" class="${file === activeFile ? "active" : ""}">${file.split("/").pop()}<span>×</span></button>`).join("");
 }
 
+function isBinaryArtifact(file) {
+  return /\.(?:arrow|bin|wasm|parquet)$/.test(file);
+}
+
 function fileTemplate(file, nested = false) {
-  const extension = file.endsWith("yaml") ? "yaml" : file.endsWith("js") || file.endsWith("ts") ? "js" : file.endsWith("md") ? "md" : "json";
-  return `<button class="ide-file ${nested ? "nested-result" : ""} ${file === activeFile ? "active" : ""}" data-file="${file}" draggable="true"><span class="file-icon ${extension}">${extension === "yaml" ? "Y" : extension === "js" ? "JS" : extension === "md" ? "M↓" : "{}"}</span>${file.split("/").pop()}</button>`;
+  const extension = isBinaryArtifact(file) ? "binary" : file.endsWith("yaml") ? "yaml" : file.endsWith("js") || file.endsWith("ts") ? "js" : file.endsWith("md") ? "md" : "json";
+  return `<button class="ide-file ${nested ? "nested-result" : ""} ${file === activeFile ? "active" : ""}" data-file="${file}" draggable="true"><span class="file-icon ${extension}">${extension === "binary" ? "BIN" : extension === "yaml" ? "Y" : extension === "js" ? "JS" : extension === "md" ? "M↓" : "{}"}</span>${file.split("/").pop()}</button>`;
 }
 
 function renderWorkspacePage() {
@@ -282,12 +287,14 @@ function renderWorkspacePage() {
     <div class="ide-body"><nav class="ide-activity" aria-label="Workspace views"><button class="active" data-side-panel="explorer" aria-label="Explorer" aria-pressed="true" title="Explorer">▤</button><button data-side-panel="api" aria-label="API contract" aria-pressed="false" title="API contract">{ }</button><button data-side-panel="system" aria-label="System stats" aria-pressed="false" title="System stats">▥</button><span aria-hidden="true">⌕</span><button data-side-panel="agents" aria-label="Agents" aria-pressed="false" title="Agents">✣</button><span aria-hidden="true">▷</span><span aria-hidden="true">⊞</span></nav>
       <aside class="ide-explorer" id="explorer-panel"><div class="explorer-title">EXPLORER <span>⋯</span></div><div class="explorer-project">⌄ ADVENT-OF-LOAD</div><div class="folder-row">⌄ ▱ DAY-${String(day).padStart(2, "0")}</div>${Object.keys(files).filter((file) => !file.includes("/") && file !== "baseline.json").map((file) => fileTemplate(file)).join("")}<button class="folder-row collapsed" id="app-toggle" aria-expanded="false">› ▱ APP <span>${Object.keys(files).filter((file) => file.startsWith("app/")).length}</span></button><div class="results-files" id="app-files" hidden>${Object.keys(files).filter((file) => file.startsWith("app/")).map((file) => fileTemplate(file, true)).join("")}</div><button class="folder-row collapsed" id="task-toggle" aria-expanded="false">› ▱ TASK <span>2</span></button><div class="results-files" id="task-files" hidden>${["task/ru.md", "task/en.md"].map((file) => fileTemplate(file, true)).join("")}</div><button class="folder-row collapsed results-toggle" id="results-toggle" aria-expanded="false">› ▱ RESULTS <span>${Object.keys(files).filter((file) => file.startsWith("results/")).length}</span></button><div class="results-files" id="results-files" hidden>${Object.keys(files).filter((file) => file.startsWith("results/")).map((file) => fileTemplate(file, true)).join("")}</div></aside>
       <aside class="ide-explorer api-contract-panel" id="api-panel" hidden><div class="explorer-title">API CONTRACT</div><div class="api-contract-badge">${apiDocumentation.file === "openapi.yaml" ? "OPENAPI 3.1" : "ASYNCAPI 3.0"}</div><p>Isolated challenge server</p><code>localhost:3000</code><button class="api-preview-button" id="api-preview-button">↗ Preview</button><div class="explorer-project">⌄ SPECIFICATION</div>${fileTemplate(apiDocumentation.file)}</aside>
-      <aside class="ide-explorer system-panel" id="system-panel" hidden><div class="explorer-title">SYSTEM STATS <span id="system-live-dot"></span></div><div class="system-run-state" id="system-run-state">IDLE · BASELINE READY</div><div class="architecture-flow">${systemArchitecture.map((service, index) => `<div class="system-service" data-service-index="${index}"><span>${service}</span><small data-service-state>READY</small><i></i></div>`).join("")}</div><div class="system-metrics"><div><span>THROUGHPUT</span><strong id="system-rps">0</strong><small>rps</small></div><div><span>ERRORS</span><strong id="system-errors">0.00</strong><small>%</small></div><div><span>LATENCY P95</span><strong id="system-p95">0</strong><small>ms</small></div><div><span>CPU</span><strong id="system-cpu">12</strong><small>%</small></div><div><span>MEMORY</span><strong id="system-memory">28</strong><small>%</small></div><div><span>REQUESTS</span><strong id="system-requests">0</strong><small>total</small></div></div><div class="system-health"><i></i><span id="system-health-label">All services ready</span></div></aside>
+      <aside class="ide-explorer system-panel" id="system-panel" hidden><div class="explorer-title">SYSTEM STATS <span id="system-live-dot"></span></div><div class="system-run-state" id="system-run-state">IDLE · BASELINE READY</div><button class="fault-toggle" id="fault-toggle" aria-pressed="false">⚠ Inject incident</button><div class="architecture-flow">${systemArchitecture.map((service, index) => `<div class="system-service" data-service-index="${index}"><span>${service}</span><small data-service-state>READY</small><i></i></div>`).join("")}</div><div class="system-metrics"><div><span>THROUGHPUT</span><strong id="system-rps">0</strong><small>rps</small></div><div><span>ERRORS</span><strong id="system-errors">0.00</strong><small>%</small></div><div><span>LATENCY P95</span><strong id="system-p95">0</strong><small>ms</small></div><div><span>CPU</span><strong id="system-cpu">N/A</strong><small>%</small></div><div><span>MEMORY</span><strong id="system-memory">N/A</strong><small>MB</small></div><div><span>REQUESTS</span><strong id="system-requests">0</strong><small>total</small></div></div><div class="system-health"><i></i><span id="system-health-label">All services ready</span></div></aside>
       <aside class="ide-explorer agents-panel" id="agents-panel" hidden><div class="explorer-title">AGENTS</div><div class="agent-status" id="agent-status">NOT CONNECTED</div><p>Let your coding agent solve this challenge through WebMCP.</p><label>AGENT NAME<input id="agent-name" type="text" value="My coding agent"></label><button class="agent-connect" id="agent-connect">Connect via WebMCP</button><p class="agent-message" id="agent-message" role="status"></p><div class="agent-tools" id="agent-tools" hidden><span>AVAILABLE TOOLS</span><code>advent_get_context</code><code>advent_read_file</code><code>advent_write_file</code><code>advent_run_load_test</code><code>advent_submit_result</code><p>On submit, the agent reports its model, low/medium/high effort and actual effortTokens.</p></div></aside>
-      <div class="ide-editor-pane" id="ide-editor-pane" style="grid-template-rows: minmax(0,1fr) ${terminalHeight}px"><div class="editors-grid" id="editors-grid"><section class="editor-group primary-editor-group"><div class="ide-tabs" id="ide-tabs">${tabsTemplate()}</div><div class="ide-breadcrumb">day-${String(day).padStart(2, "0")} <span>›</span> <b id="active-file-name">${activeFile}</b></div><div class="code-editor-wrap"><pre class="line-numbers" id="line-numbers" aria-hidden="true"></pre><pre class="code-highlight" aria-hidden="true"><code></code></pre><textarea id="code-editor" class="code-editor" data-syntax-file="${activeFile}" aria-label="Code editor" spellcheck="false" wrap="off">${escapeCode(files[activeFile])}</textarea></div></section><section class="editor-group split-editor-group" id="split-editor-group" hidden></section><div class="split-drop-indicator" id="split-drop-indicator"></div></div><div class="ide-terminal"><div class="terminal-resizer" id="terminal-resizer" role="separator" aria-label="Resize terminal" aria-orientation="horizontal" aria-valuemin="120" aria-valuemax="600" aria-valuenow="${terminalHeight}" tabindex="0" title="Drag to resize · Double-click to reset"></div><div class="terminal-tabs" role="tablist"><button class="active" data-bottom-panel="terminal" role="tab" aria-selected="true">TERMINAL</button><button data-bottom-panel="problems" role="tab" aria-selected="false">PROBLEMS <b id="problem-count">0</b></button><button data-bottom-panel="output" role="tab" aria-selected="false">OUTPUT</button></div><section class="bottom-panel terminal-panel" id="terminal-panel"><pre id="terminal-output">$ npm run env:start\n✓ Challenge API ready through /api/challenge\n✓ PerfScale WASM 0.33.0 connected\nType 'help' to see available commands.</pre><form class="terminal-prompt" id="terminal-form"><label for="terminal-command">$</label><input id="terminal-command" name="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" placeholder="perfscale run -f challenge.yaml -c config.yaml"></form></section><section class="bottom-panel problems-panel" id="problems-panel" hidden><div id="problems-list"></div></section><section class="bottom-panel output-panel" id="output-panel" hidden><div class="output-toolbar"><span>PerfScale OSS</span><button id="clear-output">Clear</button></div><pre id="output-log">[workspace] PerfScale YAML schema v1 loaded\n[workspace] WebContainer ready</pre></section></div></div>
+      <div class="ide-editor-pane" id="ide-editor-pane" style="grid-template-rows: minmax(0,1fr) ${terminalHeight}px"><div class="editors-grid" id="editors-grid"><section class="editor-group primary-editor-group"><div class="ide-tabs" id="ide-tabs">${tabsTemplate()}</div><div class="ide-breadcrumb">day-${String(day).padStart(2, "0")} <span>›</span> <b id="active-file-name">${activeFile}</b></div><div class="code-editor-wrap"><pre class="line-numbers" id="line-numbers" aria-hidden="true"></pre><pre class="code-highlight" aria-hidden="true"><code></code></pre><textarea id="code-editor" class="code-editor" data-syntax-file="${activeFile}" aria-label="Code editor" spellcheck="false" wrap="off">${escapeCode(files[activeFile])}</textarea></div></section><section class="editor-group split-editor-group" id="split-editor-group" hidden></section><div class="split-drop-indicator" id="split-drop-indicator"></div></div><div class="ide-terminal"><div class="terminal-resizer" id="terminal-resizer" role="separator" aria-label="Resize terminal" aria-orientation="horizontal" aria-valuemin="120" aria-valuemax="600" aria-valuenow="${terminalHeight}" tabindex="0" title="Drag to resize · Double-click to reset"></div><div class="terminal-tabs" role="tablist"><button class="active" data-bottom-panel="terminal" role="tab" aria-selected="true">TERMINAL</button><button data-bottom-panel="problems" role="tab" aria-selected="false">PROBLEMS <b id="problem-count">0</b></button><button data-bottom-panel="output" role="tab" aria-selected="false">OUTPUT</button><button data-bottom-panel="gate" role="tab" aria-selected="false">GATE <b id="gate-count">—</b></button></div><section class="bottom-panel terminal-panel" id="terminal-panel"><pre id="terminal-output">$ npm run env:start\n✓ Challenge API ready through /api/challenge\n✓ PerfScale WASM 0.27.0 connected\nType 'help' to see available commands.</pre><form class="terminal-prompt" id="terminal-form"><label for="terminal-command">$</label><input id="terminal-command" name="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" placeholder="perfscale run -f challenge.yaml -c config.yaml"></form></section><section class="bottom-panel problems-panel" id="problems-panel" hidden><div id="problems-list"></div></section><section class="bottom-panel output-panel" id="output-panel" hidden><div class="output-toolbar"><span>PerfScale OSS</span><button id="clear-output">Clear</button></div><pre id="output-log">[workspace] PerfScale YAML schema v1 loaded\n[workspace] WebContainer ready</pre></section><section class="bottom-panel gate-panel" id="gate-panel" hidden><div id="gate-list" class="gate-empty">Run challenge.yaml to evaluate the acceptance criteria.</div></section></div></div>
     </div><div class="ide-statusbar"><span>⑂ main*</span><span>WebContainer · isolated · day-${String(day).padStart(2, "0")}</span><span>Ln 1, Col 1 &nbsp; Spaces: 2 &nbsp; UTF-8</span></div></div>`;
   bindEditor();
   updateRunButton();
+  renderActiveArtifact();
+  renderAcceptance();
 }
 
 function schemaMessage(en, ru) {
@@ -347,7 +354,7 @@ function showBottomPanel(panel) {
     button.classList.toggle("active", selected);
     button.setAttribute("aria-selected", String(selected));
   });
-  ["terminal", "problems", "output"].forEach((name) => { document.querySelector(`#${name}-panel`).hidden = name !== panel; });
+  ["terminal", "problems", "output", "gate"].forEach((name) => { document.querySelector(`#${name}-panel`).hidden = name !== panel; });
   if (panel === "terminal") document.querySelector("#terminal-command")?.focus();
 }
 
@@ -373,6 +380,21 @@ function saveFiles() {
   localStorage.setItem(storageKey, JSON.stringify(files));
 }
 
+function renderActiveArtifact() {
+  const wrap = document.querySelector(".primary-editor-group .code-editor-wrap");
+  if (!wrap) return;
+  wrap.querySelector(".binary-artifact-view")?.remove();
+  wrap.classList.toggle("has-binary-artifact", isBinaryArtifact(activeFile));
+  if (!isBinaryArtifact(activeFile)) return;
+  const content = files[activeFile] || "";
+  const base64 = content.startsWith("binary-base64:") ? content.slice(14) : "";
+  const size = base64 ? Math.floor(base64.length * 3 / 4) : 0;
+  const view = document.createElement("div");
+  view.className = "binary-artifact-view";
+  view.innerHTML = `<span class="binary-icon">BIN</span><h3>${escapeCode(activeFile.split("/").pop())}</h3><p>Apache Arrow IPC stream · ${size.toLocaleString("en-US")} bytes</p><p>Binary content is preserved without UTF-8 conversion.</p><a class="button button-primary" href="data:application/vnd.apache.arrow.stream;base64,${base64}" download="${escapeCode(activeFile.split("/").pop())}">Download artifact</a>`;
+  wrap.append(view);
+}
+
 function selectFile(file) {
   if (!(file in files)) return;
   activeFile = file;
@@ -387,8 +409,9 @@ function selectFile(file) {
   editor.dataset.syntaxFile = file;
   editor.scrollTop = 0;
   validateActiveFile();
+  renderActiveArtifact();
   appendOutput(`Opened ${file}`);
-  editor.focus();
+  if (!isBinaryArtifact(file)) editor.focus();
 }
 
 function closeActionCompletion(editor) {
@@ -569,6 +592,7 @@ function bindEditor() {
   window.adventAgent.bindAgentPanel();
   window.adventAgent.renderAgentPanel();
   document.querySelector("#api-preview-button").addEventListener("click", openApiPreview);
+  document.querySelector("#fault-toggle").addEventListener("click", toggleFault);
   document.querySelectorAll("[data-side-panel]").forEach((button) => button.addEventListener("click", () => {
     const panel = button.dataset.sidePanel;
     document.querySelectorAll("[data-side-panel]").forEach((item) => {
@@ -583,7 +607,13 @@ function bindEditor() {
   bindSplitDragAndDrop();
   const editor = document.querySelector("#code-editor");
   validateActiveFile();
-  editor.addEventListener("input", () => { files[activeFile] = editor.value; saveFiles(); validateActiveFile(); showActionCompletion(editor); });
+  editor.addEventListener("input", () => {
+    files[activeFile] = editor.value;
+    if (["challenge.yaml", "config.yaml"].includes(activeFile)) { lastAcceptance = null; renderAcceptance(); }
+    saveFiles();
+    validateActiveFile();
+    showActionCompletion(editor);
+  });
   editor.addEventListener("scroll", () => updateLines());
   editor.addEventListener("keydown", (event) => {
     if (handleCompletionKeydown(event, editor)) return;
@@ -770,10 +800,59 @@ function manualPage(topic) {
 }
 
 let challengeServerPromise;
+let challengeServerUrl;
+let challengeContainer;
+let runtimeStatsTimer;
+let runtimeRequestPending = false;
+let faultEnabled = false;
+async function runtimeRequest(path, method = "GET", body = "") {
+  if (!challengeContainer) throw new Error("WebContainer is not ready");
+  const script = `const [path,method,body]=process.argv.slice(1);fetch("http://localhost:3000"+path,{method,headers:{"Content-Type":"application/json"},body:body||undefined}).then(async r=>{if(!r.ok)throw new Error(String(r.status));console.log(await r.text())}).catch(e=>{console.error(e);process.exit(1)})`;
+  const process = await challengeContainer.spawn("node", ["-e", script, path, method, body]);
+  let output = "";
+  await process.output.pipeTo(new WritableStream({ write: (chunk) => { output += chunk; } }));
+  const code = await process.exit;
+  if (code !== 0) throw new Error(output || `Runtime request failed: ${code}`);
+  return JSON.parse(output);
+}
+async function refreshRuntimeStats() {
+  if (!challengeContainer || runtimeRequestPending) return;
+  runtimeRequestPending = true;
+  try {
+    const stats = await runtimeRequest("/api/system/stats");
+    systemStats.cpu = stats.cpuPercent;
+    systemStats.memory = stats.memoryMb;
+    systemStats.requests = stats.requests;
+    if (!systemStats.running) { systemStats.rps = stats.rps; systemStats.p95 = stats.p95; }
+    if (stats.requests) systemStats.errors = stats.errors / stats.requests * 100;
+    faultEnabled = stats.fault.enabled;
+    const faultButton = document.querySelector("#fault-toggle");
+    if (faultButton) {
+      faultButton.setAttribute("aria-pressed", String(faultEnabled));
+      faultButton.textContent = faultEnabled ? `✓ Incident active · ${stats.fault.delayMs} ms` : "⚠ Inject incident";
+    }
+    renderSystemStats();
+  } catch {} finally { runtimeRequestPending = false; }
+}
+function startRuntimeStats() {
+  clearInterval(runtimeStatsTimer);
+  refreshRuntimeStats();
+  runtimeStatsTimer = setInterval(refreshRuntimeStats, 1000);
+}
+async function toggleFault() {
+  if (!challengeContainer) await startChallengeServer();
+  await runtimeRequest("/api/fault", "POST", JSON.stringify({ enabled: !faultEnabled }));
+  await refreshRuntimeStats();
+}
 function startChallengeServer() {
   challengeServerPromise ??= window.bootChallengeServer({
     day,
     onLine: (line) => appendTerminal(`[webcontainer] ${line}`),
+  }).then((runtime) => {
+    challengeServerUrl = runtime.url;
+    challengeContainer = runtime.container;
+    startRuntimeStats();
+    return runtime;
   });
   return challengeServerPromise;
 }
@@ -870,7 +949,7 @@ function executeCommand(command) {
   }
   if (runApplicationScript(command)) return;
   if (command === "help" || command === "perfscale --help" || command === "perfscale -h" || command === "perfscale") { appendTerminal(command === "help" ? `${perfscaleHelp()}\n\nShell: pnpm install/start, man <topic>, curl <url>, wget [-O file] <url>, ls, cat <file>, pwd, clear, history` : perfscaleHelp()); return; }
-  if (command === "perfscale --version" || command === "perfscale -v") { appendTerminal("perfscale/0.33.0 wasm32-unknown-unknown"); return; }
+  if (command === "perfscale --version" || command === "perfscale -v") { appendTerminal("perfscale/0.27.0 wasm32-unknown-unknown"); return; }
   if (command === "ls") { appendTerminal(`${Object.keys(files).filter((file) => !file.includes("/")).join("  ")}  app/  task/  results/`); return; }
   if (command === "pwd") { appendTerminal(`/home/advent/day-${String(day).padStart(2, "0")}`); return; }
   if (command === "history") { appendTerminal(commandHistory.map((item, index) => `${String(index + 1).padStart(3, " ")}  ${item}`).join("\n")); return; }
@@ -909,6 +988,11 @@ function executeCommand(command) {
 }
 
 function openSubmission() {
+  if (!lastAcceptance?.pass) {
+    showBottomPanel("gate");
+    appendOutput("Submit is locked until the challenge acceptance gate passes");
+    return false;
+  }
   const dialog = document.querySelector("#submission-dialog");
   document.querySelector("#submission-content").innerHTML = submissionTemplate("page");
   dialog.showModal();
@@ -916,6 +1000,7 @@ function openSubmission() {
     prefix: "page",
     day,
     files,
+    acceptance: lastAcceptance,
     reopen: openSubmission,
     onSubmitted: () => {
       const completed = new Set(JSON.parse(localStorage.getItem("advent-of-load-progress") || "[]"));
@@ -923,6 +1008,7 @@ function openSubmission() {
       localStorage.setItem("advent-of-load-progress", JSON.stringify([...completed]));
     },
   });
+  return true;
 }
 
 document.querySelector("#page-submit").addEventListener("click", openSubmission);
@@ -958,7 +1044,7 @@ function finishRun(status, output) {
 }
 
 function renderSystemStats() {
-  const values = { rps: systemStats.rps.toFixed(systemStats.rps % 1 ? 2 : 0), errors: systemStats.errors.toFixed(2), p95: Math.round(systemStats.p95), cpu: Math.round(systemStats.cpu), memory: Math.round(systemStats.memory), requests: systemStats.requests };
+  const values = { rps: systemStats.rps.toFixed(systemStats.rps % 1 ? 2 : 0), errors: systemStats.errors.toFixed(2), p95: Math.round(systemStats.p95), cpu: Number.isFinite(systemStats.cpu) ? Math.round(systemStats.cpu) : "N/A", memory: Number.isFinite(systemStats.memory) ? Math.round(systemStats.memory) : "N/A", requests: systemStats.requests };
   Object.entries(values).forEach(([name, value]) => {
     const element = document.querySelector(`#system-${name}`);
     if (element) element.textContent = value;
@@ -985,14 +1071,10 @@ function renderSystemStats() {
 
 function startSystemStats(file) {
   clearInterval(systemStatsTimer);
-  Object.assign(systemStats, { running: true, rps: 0, errors: 0, p95: 0, cpu: 24, memory: 34, requests: 0 });
+  Object.assign(systemStats, { running: true, rps: 0, errors: 0, p95: 0, cpu: NaN, memory: NaN, requests: 0 });
   document.querySelector('[data-side-panel="system"]').click();
   renderSystemStats();
-  systemStatsTimer = setInterval(() => {
-    systemStats.cpu = Math.min(96, 24 + systemStats.rps * 1.4 + Math.random() * 7);
-    systemStats.memory = Math.min(88, 34 + systemStats.requests / 5000);
-    renderSystemStats();
-  }, 700);
+  systemStatsTimer = setInterval(renderSystemStats, 700);
 }
 
 function updateSystemStats(output) {
@@ -1009,7 +1091,7 @@ function updateSystemStats(output) {
 function stopSystemStats() {
   clearInterval(systemStatsTimer);
   systemStats.running = false;
-  systemStats.cpu = 12;
+  systemStats.cpu = NaN;
   renderSystemStats();
 }
 
@@ -1029,6 +1111,13 @@ function renderResultFiles({ expand = false } = {}) {
   }
 }
 
+function bytesToBase64(value) {
+  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return btoa(binary);
+}
+
 async function readResultTree(container, directory = "results") {
   const result = {};
   let entries;
@@ -1043,7 +1132,7 @@ async function readResultTree(container, directory = "results") {
     if (entry.isDirectory()) Object.assign(result, await readResultTree(container, path));
     else {
       const content = await container.fs.readFile(path);
-      result[path] = typeof content === "string" ? content : new TextDecoder().decode(content);
+      result[path] = isBinaryArtifact(path) ? `binary-base64:${bytesToBase64(content)}` : typeof content === "string" ? content : new TextDecoder().decode(content);
     }
   }
   return result;
@@ -1068,6 +1157,22 @@ async function synchronizeResults(container) {
   return artifacts;
 }
 
+function renderAcceptance() {
+  const list = document.querySelector("#gate-list");
+  const count = document.querySelector("#gate-count");
+  if (!list || !count) return;
+  if (!lastAcceptance) {
+    list.className = "gate-empty";
+    list.textContent = "Run challenge.yaml to evaluate the acceptance criteria.";
+    count.textContent = "—";
+    return;
+  }
+  const passed = lastAcceptance.checks.filter((check) => check.pass).length;
+  count.textContent = `${passed}/${lastAcceptance.checks.length}`;
+  list.className = `gate-list ${lastAcceptance.pass ? "passed" : "failed"}`;
+  list.innerHTML = `<div class="gate-summary">${lastAcceptance.pass ? "✓ ACCEPTED" : "✗ NOT ACCEPTED"}<span>${lastAcceptance.runId || "no report"}</span></div>${lastAcceptance.checks.map((check) => `<div class="gate-check ${check.pass ? "passed" : "failed"}"><span>${check.pass ? "✓" : "✗"}</span><div><b>${escapeCode(check.label)}</b>${check.actual ? `<small>${escapeCode(check.actual)}</small>` : ""}</div></div>`).join("")}`;
+}
+
 async function runWithEngine(file, configFile) {
   let container;
   try {
@@ -1084,7 +1189,7 @@ async function runWithEngine(file, configFile) {
       container.fs.writeFile(file, files[file]),
       container.fs.writeFile(configFile, files[configFile]),
     ]);
-    appendTerminal(`✓ Load profile validated\n▶ PerfScale engine 0.33.0 (WebAssembly in WebContainer) · ${file}`);
+    appendTerminal(`✓ Load profile validated\n▶ PerfScale engine 0.27.0 (WebAssembly in WebContainer) · ${file}`);
     startSystemStats(file);
     const process = await container.spawn("node", ["perfscale/cli.cjs", "run", "-f", file, "-c", configFile, "--quiet"]);
     process.output.pipeTo(new WritableStream({
@@ -1094,7 +1199,16 @@ async function runWithEngine(file, configFile) {
       },
     }));
     const code = await process.exit;
-    await synchronizeResults(container);
+    const artifacts = await synchronizeResults(container);
+    if (file === "challenge.yaml") {
+      let report = null;
+      try { report = JSON.parse(artifacts["results/run.json"]); } catch {}
+      lastAcceptance = window.challengeAcceptance.evaluate(day, files["challenge.yaml"], report, artifacts, activeLocale);
+      systemStats.p95 = lastAcceptance.p95;
+      renderAcceptance();
+      showBottomPanel("gate");
+      appendOutput(lastAcceptance.pass ? "Acceptance gate passed" : `Acceptance gate failed: ${lastAcceptance.checks.filter((check) => !check.pass).map((check) => check.id).join(", ")}`);
+    }
     const status = code === 0 ? (file === "baseline.yaml" ? "BASELINE PASS" : "RUN COMPLETE") : "THRESHOLDS FAILED";
     stopSystemStats();
     finishRun(status, `${file} finished · exit ${code}`);

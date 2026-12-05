@@ -25,3 +25,6 @@ Baseline 150 rps / 5 мин → +150 rps каждые 3 мин → провер�
 2. Запустите `perfscale run -f baseline.yaml -c config.yaml`.
 3. Запустите `perfscale run -f challenge.yaml -c config.yaml`.
 4. Изучите `results/run.json` и отправьте вывод через **Submit result**.
+
+## Инцидент и приёмка
+Включите **System Stats → Inject incident**, чтобы воспроизвести деградацию. Решение принимается только после прохождения всех проверок **GATE** на основе созданного `report@v1`.

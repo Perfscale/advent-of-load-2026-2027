@@ -24,3 +24,6 @@ Warm-up 100 rps / 3 min → steady 400 rps / 15 min
 1. Complete `challenge.yaml` using the PerfScale schema.
 2. Run baseline and challenge with `perfscale run -f <file> -c config.yaml`.
 3. Inspect `results/run.json` and submit via **Submit result**.
+
+## Incident and acceptance
+Enable **System Stats → Inject incident** to reproduce the degradation. Your submission is accepted only after `challenge.yaml` passes every check in **GATE** using the generated `report@v1`.

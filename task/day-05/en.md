@@ -24,3 +24,6 @@ Each trade contains `type: "trade"`, `symbol`, numeric `price`, and monotonic `s
 1. Use `std/ws-connect@v1`, `std/ws-send@v1`, and `std/ws-recv@v1`.
 2. Run baseline and challenge with `perfscale run -f <file> -c config.yaml`.
 3. Measure handshake and message RTT, then submit via **Submit result**.
+
+## Incident and acceptance
+Enable **System Stats → Inject incident** to reproduce the degradation. Your submission is accepted only after `challenge.yaml` passes every check in **GATE** using the generated `report@v1`.

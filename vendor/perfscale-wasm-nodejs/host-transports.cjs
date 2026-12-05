@@ -567,4 +567,8 @@ async function performAction(action, input) {
   }
 }
 
+function encodeArrowReport(input) {
+  return require("./arrow.cjs").encodeArrowReport(input);
+}
+
 module.exports = { performAction, grpcSchemas, encodeProto, decodeProto, grpcFrame, grpcDecodeFrames, createRawGrpcServer };

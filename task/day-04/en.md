@@ -24,3 +24,6 @@ The response contains `data.products[]`. HTTP 200 with non-empty `errors[]` fail
 1. Use `std/graphql@v1` in `challenge.yaml` and validate via introspection or `schema_file`.
 2. Run baseline and challenge with `perfscale run -f <file> -c config.yaml`.
 3. Inspect `results/run.json` and submit via **Submit result**.
+
+## Incident and acceptance
+Enable **System Stats → Inject incident** to reproduce the degradation. Your submission is accepted only after `challenge.yaml` passes every check in **GATE** using the generated `report@v1`.

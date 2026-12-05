@@ -25,3 +25,6 @@
 2. Сравните драйверы `memory` и `nats`.
 3. Запустите baseline и challenge через `perfscale run -f <file> -c config.yaml`.
 4. Изучите `results/run.json` и отправьте вывод через **Submit result**.
+
+## Инцидент и приёмка
+Включите **System Stats → Inject incident**, чтобы воспроизвести деградацию. Решение принимается только после прохождения всех проверок **GATE** на основе созданного `report@v1`.

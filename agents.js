@@ -40,6 +40,7 @@ window.adventAgent = (() => {
         execute: async ({ path, content }) => {
           if (!(path in files)) throw new Error(`Unknown workspace file: ${path}`);
           files[path] = String(content);
+          if (["challenge.yaml", "config.yaml"].includes(path)) { lastAcceptance = null; renderAcceptance(); }
           saveFiles();
           selectFile(path);
           return result({ path, saved: true });
@@ -52,7 +53,7 @@ window.adventAgent = (() => {
         execute: async ({ path }) => {
           selectFile(path);
           await runWithEngine(path, "config.yaml");
-          return result({ path, terminal: document.querySelector("#terminal-output").textContent.slice(-12000) });
+          return result({ path, terminal: document.querySelector("#terminal-output").textContent.slice(-12000), acceptance: lastAcceptance });
         },
       },
       {
@@ -63,7 +64,7 @@ window.adventAgent = (() => {
           if (!Number.isFinite(effortTokens) || effortTokens < 1) throw new Error("effortTokens is required: report the actual total tokens spent on this task");
           if (!model?.trim()) throw new Error("model is required: report the exact model used for this task");
           if (!["low", "medium", "high"].includes(effort)) throw new Error("effort must be low, medium or high");
-          openSubmission();
+          if (!openSubmission()) throw new Error("The challenge acceptance gate has not passed");
           const form = document.querySelector("#page-submission-form");
           if (!form) throw new Error("Sign in with GitHub before agent submission");
           form.elements.report.value = report;

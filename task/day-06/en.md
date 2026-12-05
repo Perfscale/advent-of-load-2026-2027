@@ -25,3 +25,6 @@ The unary response contains `accountId`, numeric `balance`, and `currency`. gRPC
 2. Compare unary and streaming with `std/grpc-call@v1` and stream actions.
 3. Run baseline and challenge with `perfscale run -f <file> -c config.yaml`.
 4. Inspect `results/run.json` and submit via **Submit result**.
+
+## Incident and acceptance
+Enable **System Stats → Inject incident** to reproduce the degradation. Your submission is accepted only after `challenge.yaml` passes every check in **GATE** using the generated `report@v1`.
