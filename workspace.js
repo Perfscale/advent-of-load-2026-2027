@@ -1,11 +1,15 @@
 const params = new URLSearchParams(location.search);
-const day = Math.min(8, Math.max(1, Number(params.get("day")) || 1));
+const day = Math.min(24, Math.max(1, Number(params.get("day")) || 1));
 const localDevelopment = ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
 const challengeAvailable = localDevelopment || Date.now() >= Date.UTC(2026, 11, day, 9, 0, 0);
 const titles = {
   en: { 1: "The Black Friday checkout", 2: "Payday at the digital bank", 3: "The silent payment failures", 4: "GraphQL search: errors behind HTTP 200", 5: "WebSocket market data fan-out", 6: "gRPC wallet under load", 7: "NATS order events roundtrip", 8: "LLM support copilot: first token" },
   ru: { 1: "Black Friday: оплата заказа", 2: "Зарплатный день в digital-банке", 3: "Скрытые сбои платежей", 4: "GraphQL: ошибки за статусом HTTP 200", 5: "WebSocket: fan-out рыночных данных", 6: "gRPC-кошелёк под нагрузкой", 7: "NATS: roundtrip событий заказа", 8: "LLM-копилот: время первого токена" },
 };
+for (const [dayNumber, item] of Object.entries(window.AOL_WORKSPACE_DAYS)) {
+  titles.en[dayNumber] = item.title[0];
+  titles.ru[dayNumber] = item.title[1];
+}
 const perfscaleActions = [
   ["std/http@v1", "HTTP request"], ["std/graphql@v1", "GraphQL operation"], ["std/check@v1", "Assertions"], ["std/thresholds@v1", "Optional SLO gate"], ["std/sleep@v1", "Pause iteration"], ["std/log@v1", "Write log"],
   ["std/tcp@v1", "TCP connection"], ["std/udp@v1", "UDP message"], ["std/pubsub@v1", "Publish/subscribe"], ["std/llm@v1", "LLM request"], ["std/ws@v1", "WebSocket session"], ["std/ws-connect@v1", "WebSocket connect"], ["std/ws-send@v1", "WebSocket send"], ["std/ws-recv@v1", "WebSocket receive"],
@@ -24,14 +28,37 @@ const actionWithFields = {
   "std/grpc@v1": ["url", "reflection", "descriptor_set", "method", "payload", "metadata", "timeout_ms"],
   "std/grpc-connect@v1": ["url", "reflection", "descriptor_set", "metadata"],
   "std/grpc-call@v1": ["id", "method", "payload", "metadata", "timeout_ms"],
-  "std/pubsub@v1": ["driver", "url", "subject", "publish", "subscribe", "options"],
+  "std/grpc-stream-open@v1": ["id", "method", "payload", "metadata"],
+  "std/grpc-stream-send@v1": ["id", "payload", "payload_base64", "repeat", "interval_ms", "timeout"],
+  "std/grpc-stream-recv@v1": ["id", "until_contains", "until_json", "count", "timeout"],
+  "std/grpc-stream-close@v1": ["id", "expect_status", "timeout"],
+  "std/tcp@v1": ["address", "host", "port", "send", "send_base64", "read", "read_bytes", "expect", "timeout"],
+  "std/udp@v1": ["address", "host", "port", "send", "send_base64", "read", "read_bytes", "expect", "timeout"],
+  "std/pubsub@v1": ["driver", "url", "subject", "publish", "subscribe", "scope", "flush", "options"],
   "std/thresholds@v1": ["http_req_failed", "http_req_duration", "pubsub_e2e_ms", "llm_ttft_ms"],
   "std/sleep@v1": ["duration"], "std/log@v1": ["message", "level"],
 };
 let completionIndex = 0;
-const storageKey = `advent-of-load-workspace-v8-${day}`;
+const storageKey = `advent-of-load-workspace-v9-${day}`;
 
 function bodyRequirements(dayNumber, locale) {
+  if (dayNumber > 8) {
+    const item = window.AOL_WORKSPACE_DAYS[dayNumber];
+    const protocolAssertions = {
+      9: "FIX ExecutionReport must contain `35=8`, the original `11=ClOrdID`, `39=2`, and no duplicate order IDs.",
+      12: "The WebSocket answer must contain `type: \"answer\"`, `sessionId`, numeric `rtt`, `jitter`, `packetsLost`, and `framesDecoded`.",
+      13: "Every gRPC stream message must contain `deviceId`, monotonic `seq`, numeric `value`, `timestamp`, and bounded `pending`.",
+      16: "The TCP FIX ExecutionReport must contain `35=8`, `34=SeqNum`, ordered `11=ClOrdID`, and `39=2` without sequence gaps.",
+      17: "Each UDP acknowledgement must contain `deviceId`, the original `seq`, numeric `reading`, and `duplicate: false`.",
+      18: "Each NATS reservation event must contain a unique `orderId`, `sku`, and `reserved: true`; every published event must be consumed once.",
+      23: "Assert the HTTP tracking body, ordered WebSocket `location` messages with `sequence`, and one NATS event per published order.",
+      24: "Assert GraphQL `data.product`, a sequenced WebSocket `trade`, a unique NATS event ID, and HTTP 201 with `orderId` plus `status: \"paid\"`.",
+    };
+    const assertion = dayNumber === 17 && locale === "ru" ? "WebContainer не поддерживает `node:dgram`. Запустите `app/udp-server.ts` и `baseline.yaml` через native PerfScale CLI на своей машине; HTTP-замена не используется. Ответ UDP должен содержать `deviceId`, `seq`, `reading`, `duplicate: false`." : locale === "ru" ? `Проверьте сообщение native-протокола и обязательные поля: \`${Object.keys(item.body).join("`, `")}\`.` : dayNumber === 17 ? "WebContainer cannot open UDP sockets. Run `app/udp-server.ts` and `baseline.yaml` with the native PerfScale CLI on your machine; no HTTP fallback is used. The UDP acknowledgement must contain `deviceId`, `seq`, `reading`, and `duplicate: false`." : protocolAssertions[dayNumber];
+    if (locale === "en" && protocolAssertions[dayNumber]) return `\n### Body assertions\n${assertion}\n`;
+    if (locale === "ru" && protocolAssertions[dayNumber]) return `\n### Проверка body\n${assertion}\n`;
+    return `\n### ${locale === "ru" ? "Проверка body" : "Body assertions"}\n${locale === "ru" ? `Проверьте ответ \`${item.method || "GET"} ${item.endpoint}\` и обязательные поля: \`${Object.keys(item.body).join("`, `")}\`.` : `Assert the \`${item.method || "GET"} ${item.endpoint}\` response and required fields: \`${Object.keys(item.body).join("`, `")}\`.`}\n`;
+  }
   if (dayNumber === 1) {
     return locale === "ru" ? `\n### Проверка body\nЗапрос \`POST /api/checkout\`:\n\`\`\`json\n{\n  "customerId": "usr_1024",\n  "items": [{ "sku": "SKU-42", "quantity": 1 }],\n  "currency": "USD"\n}\n\`\`\`\nУспешный ответ **201 Created** должен содержать непустые \`orderId\`, \`payment.transactionId\`, поле \`status: "paid"\` и числовой \`total\`. Для ответа с ошибкой проверьте \`code\` и \`message\`; поле \`stack\` возвращаться не должно.\n` : `\n### Body assertions\nRequest for \`POST /api/checkout\`:\n\`\`\`json\n{\n  "customerId": "usr_1024",\n  "items": [{ "sku": "SKU-42", "quantity": 1 }],\n  "currency": "USD"\n}\n\`\`\`\nA successful **201 Created** response must contain non-empty \`orderId\`, \`payment.transactionId\`, \`status: "paid"\`, and a numeric \`total\`. Error responses must contain \`code\` and \`message\`, and must not expose \`stack\`.\n`;
   }
@@ -62,7 +89,8 @@ const taskMetricRows = {
 
 function taskBaselineTable(dayNumber, locale) {
   const headers = locale === "ru" ? ["Метрика", "Baseline", "Инцидент", "Цель"] : ["Metric", "Baseline", "Incident", "Target"];
-  const rows = taskMetricRows[dayNumber].map(([en, ru, ...values]) => [locale === "ru" ? ru : en, ...values]);
+  const metricRows = taskMetricRows[dayNumber] || [["Baseline", "Baseline", window.AOL_WORKSPACE_DAYS[dayNumber].baseline, window.AOL_WORKSPACE_DAYS[dayNumber].target, window.AOL_WORKSPACE_DAYS[dayNumber].target]];
+  const rows = metricRows.map(([en, ru, ...values]) => [locale === "ru" ? ru : en, ...values]);
   return `| ${headers.join(" | ")} |\n| ${headers.map(() => "---").join(" | ")} |\n${rows.map((row) => `| ${row.join(" | ")} |`).join("\n")}\n`;
 }
 
@@ -89,19 +117,57 @@ function taskMarkdown(dayNumber, locale) {
       8: ["LLM-копилот: время первого токена", "Измерьте streaming completion через TTFT, tokens/sec и token usage.", "Support widget → LLM gateway → vLLM → GPU workers", "20 completion · TTFT p95 420 мс · 85 tok/s", "120 completion · TTFT p95 < 1 с · > 60 tok/s", "20 VU → +20 VU каждые 2 мин → 120 streaming completion"],
     },
   }[locale][dayNumber];
-  const [title, problem, architecture, baseline, target, profile] = content;
+  const [title, problem, architecture, baseline, target, profile] = dayNumber > 8 ? window.extendedTask(dayNumber, locale) : content;
   return locale === "ru" ? `# День ${String(dayNumber).padStart(2, "0")}: ${title}\n\n## Проблема\n${problem}\n\n## Система\n\`${architecture}\`\n\n## Baseline\n${baseline}\n\n${taskBaselineTable(dayNumber, locale)}\n## Критерии приёма\n${target}\n${bodyRequirements(dayNumber, locale)}\n## Профиль нагрузки\n${profile}\n\n## Что нужно сделать\n1. Заполните \`challenge.yaml\` по схеме PerfScale.\n2. Запустите \`perfscale run -f baseline.yaml -c config.yaml\`.\n3. Запустите \`perfscale run -f challenge.yaml -c config.yaml\`.\n4. Изучите \`results/run.json\` и отправьте вывод через **Submit result**.\n` : `# Day ${String(dayNumber).padStart(2, "0")}: ${title}\n\n## Problem\n${problem}\n\n## System\n\`${architecture}\`\n\n## Baseline\n${baseline}\n\n${taskBaselineTable(dayNumber, locale)}\n## Acceptance criteria\n${target}\n${bodyRequirements(dayNumber, locale)}\n## Load profile\n${profile}\n\n## Your mission\n1. Complete \`challenge.yaml\` using the PerfScale schema.\n2. Run \`perfscale run -f baseline.yaml -c config.yaml\`.\n3. Run \`perfscale run -f challenge.yaml -c config.yaml\`.\n4. Inspect \`results/run.json\` and submit your findings via **Submit result**.\n`;
 }
 
 function nativeBaselineForDay(dayNumber) {
+  if (dayNumber > 8) {
+    const item = window.AOL_WORKSPACE_DAYS[dayNumber];
+    const native = {
+      9: `steps:\n  - name: FIX order with unique ClOrdID\n    use: std/tcp@v1\n    with:\n      address: localhost:3002\n      send: "8=FIX.4.4\\x0135=D\\x0111=AOL-\${seq}\\x0155=SBER\\x0154=1\\x0110=000\\x01"\n      expect: "35=8"\n      timeout: 2000\n`,
+      12: `steps:\n  - name: establish WebRTC signaling\n    use: std/ws@v1\n    with:\n      url: ws://localhost:3000/rtc/signaling\n      messages:\n        - send: '{"type":"offer","sessionId":"rtc_1024"}'\n          until_json: { type: answer }\n    check:\n      message_matches: { type: answer }\n`,
+      13: `steps:\n  - name: open telemetry channel\n    use: std/grpc-connect@v1\n    with: { url: grpc://localhost:3001 }\n    outputs: conn\n  - name: open telemetry bidi stream\n    use: std/grpc-stream-open@v1\n    with:\n      id: \${{ conn.id }}\n      method: telemetry.v1.Telemetry/Stream\n    outputs: stream\n  - name: send telemetry sample\n    use: std/grpc-stream-send@v1\n    with:\n      id: \${{ stream.id }}\n      payload: { deviceId: sensor-42, seq: 1024, value: 21.5, timestamp: 1796400000000 }\n  - name: receive flow-control state\n    use: std/grpc-stream-recv@v1\n    with:\n      id: \${{ stream.id }}\n      count: 1\n      timeout: 2000\n    check:\n      messages_count_gte: 1\n  - name: close telemetry stream\n    use: std/grpc-stream-close@v1\n    with: { id: "\${{ stream.id }}" }\n`,
+      14: `steps:\n  - name: federated promotion query\n    use: std/graphql@v1\n    with:\n      url: http://localhost:3000/graphql\n      query: 'query Product { product(id: "SKU-42") { id stock promotion { id discount } } }'\n    check:\n      status: 200\n`,
+      16: `steps:\n  - name: FIX new order and execution report\n    use: std/tcp@v1\n    with:\n      address: localhost:3002\n      send: "8=FIX.4.4\\x0135=D\\x0111=AOL-\${seq}\\x0155=SBER\\x0154=1\\x0110=000\\x01"\n      expect: "35=8"\n      timeout: 2000\n`,
+      17: `steps:\n  - name: UDP telemetry roundtrip\n    use: std/udp@v1\n    with:\n      address: localhost:3003\n      send: '{"deviceId":"sensor-42","seq":\${seq},"reading":21.5}'\n      read: true\n      expect: sensor-42\n      timeout: 2000\n`,
+      18: `steps:\n  - name: inventory reservation event\n    use: std/pubsub@v1\n    with:\n      driver: nats\n      url: nats://localhost:4222\n      subject: inventory.reserved\n      publish: '{"orderId":"ord-\${seq}","sku":"SKU-42","reserved":true}'\n      subscribe:\n        count: 1\n        until_contains: SKU-42\n        timeout_ms: 2000\n    check:\n      body_contains: SKU-42\n`,
+      23: `steps:\n  - name: HTTP tracking\n    use: std/http@v1\n    with: { url: http://localhost:3000/tracking/orders/ord_1024 }\n  - name: WebSocket courier location\n    use: std/ws@v1\n    with:\n      url: ws://localhost:3000/locations\n      messages:\n        - send: '{"orderId":"ord_1024"}'\n          until_json: { type: location }\n  - name: NATS order event\n    use: std/pubsub@v1\n    with:\n      driver: nats\n      url: nats://localhost:4222\n      subject: orders.updated\n      publish: '{"id":"ord-\${seq}","status":"delivering"}'\n      subscribe: { count: 1, until_contains: delivering, timeout_ms: 2000 }\n`,
+      24: `steps:\n  - name: storefront GraphQL\n    use: std/graphql@v1\n    with:\n      url: http://localhost:3000/graphql\n      query: 'query Product { product(id: "SKU-42") { id stock } }'\n  - name: WebSocket market price\n    use: std/ws@v1\n    with:\n      url: ws://localhost:3000/marketdata\n      messages:\n        - send: '{"op":"subscribe","channel":"trades"}'\n          until_json: { type: trade }\n  - name: NATS checkout event\n    use: std/pubsub@v1\n    with:\n      driver: nats\n      url: nats://localhost:4222\n      subject: orders.created\n      publish: '{"id":"evt-\${seq}","orderId":"ord_1024"}'\n      subscribe: { count: 1, until_contains: ord_1024, timeout_ms: 2000 }\n  - name: payment checkout\n    use: std/http@v1\n    with:\n      method: POST\n      url: http://localhost:3000/api/finale/checkout\n      headers: { Content-Type: application/json }\n      body: '{"orderId":"ord_1024"}'\n    check:\n      status: 201\n`,
+    };
+    if (native[dayNumber]) return native[dayNumber];
+    return `steps:\n  - name: ${item.title[0].toLowerCase()}\n    use: std/http@v1\n    with:\n      method: ${item.method || "GET"}\n      url: http://localhost:3000${item.endpoint}\n${(item.method || "GET") === "POST" ? "      headers: { Content-Type: application/json }\n      body: '{}'\n" : ""}    check:\n      status: 200\n`;
+  }
   if (dayNumber === 4) return `steps:\n  - name: search products\n    use: std/graphql@v1\n    with:\n      url: http://localhost:3000/graphql\n      query: |\n        query Search { search(text: "load") { id name } }\n    check:\n      status: 200\n`;
   if (dayNumber === 5) return `steps:\n  - name: subscribe and await trade\n    use: std/ws@v1\n    with:\n      url: ws://localhost:3000/marketdata\n      messages:\n        - send: '{"op":"subscribe","channel":"trades"}'\n          until_json: { type: trade }\n    check:\n      message_matches: { type: trade }\n`;
-  if (dayNumber === 6) return `steps:\n  - name: get wallet balance\n    use: std/grpc@v1\n    with:\n      url: grpc://localhost:3000\n      reflection: true\n      method: wallet.v1.Wallet/GetBalance\n      payload: { accountId: acc_1024 }\n    check:\n      duration_ms_lt: 250\n`;
-  if (dayNumber === 7) return `steps:\n  - name: order events roundtrip\n    use: std/pubsub@v1\n    with:\n      driver: memory\n      subject: orders.created\n      publish:\n        - '{"id":"ord-1","total":42.50}'\n      subscribe:\n        count: 1\n        until_contains: '"id"'\n        timeout_ms: 2000\n    check:\n      body_contains: ord-1\n`;
+  if (dayNumber === 6) return `steps:\n  - name: get wallet balance\n    use: std/grpc@v1\n    with:\n      url: grpc://localhost:3001\n      reflection: true\n      method: wallet.v1.Wallet/GetBalance\n      payload: { accountId: acc_1024 }\n    check:\n      duration_ms_lt: 250\n`;
+  if (dayNumber === 7) return `steps:\n  - name: order events roundtrip\n    use: std/pubsub@v1\n    with:\n      driver: nats\n      url: nats://localhost:4222\n      subject: orders.created\n      publish:\n        - '{"id":"ord-1","total":42.50}'\n      subscribe:\n        count: 1\n        until_contains: '"id"'\n        timeout_ms: 2000\n    check:\n      body_contains: ord-1\n`;
   if (dayNumber === 8) return `steps:\n  - name: support completion\n    use: std/llm@v1\n    with:\n      url: http://localhost:3000/v1/chat/completions\n      model: support-7b\n      prompt: Summarize the incident in one sentence.\n      max_tokens: 128\n    check:\n      status: 200\n`;
   return `steps:\n  - name: fetch products\n    use: std/http@v1\n    with:\n      url: http://localhost:3000/api/products\n    check:\n      status: 200\n`;
 }
 
+const systemArchitecture = {
+  1: ["Storefront", "Checkout API", "Redis", "Payment adapter", "PostgreSQL"],
+  2: ["API gateway", "Balance API", "Account service", "PostgreSQL", "HPA"],
+  3: ["Payment API", "Risk engine", "Acquirer adapter", "Kafka", "PostgreSQL"],
+  4: ["CDN", "GraphQL gateway", "Search resolver", "Inventory", "Elasticsearch"],
+  5: ["Market data gateway", "WebSocket fan-out", "Ticker plant", "Redis pub/sub", "Trading UI"],
+  6: ["API gateway", "Wallet gRPC", "Balance stream", "Ledger", "PostgreSQL"],
+  7: ["Checkout", "NATS orders.created", "Inventory consumer", "Notification consumer"],
+  8: ["Support widget", "LLM gateway", "vLLM streaming", "GPU workers", "Usage metrics"],
+}[day] || window.AOL_WORKSPACE_DAYS[day].architecture;
+const systemCapacity = {
+  1: [1800, 650, 2400, 500, 1200],
+  2: [1400, 750, 900, 650, 1100],
+  3: [900, 400, 300, 1600, 700],
+  4: [1200, 700, 450, 500, 350],
+  5: [12000, 6000, 9000, 5000, 8000],
+  6: [2200, 1500, 900, 800, 1100],
+  7: [5000, 3000, 1800, 1500],
+  8: [300, 220, 120, 100, 500],
+}[day] || window.AOL_WORKSPACE_DAYS[day].architecture.map((_, index) => 1200 - index * 150);
+const systemStats = { running: false, rps: 0, errors: 0, p95: 0, cpu: 12, memory: 28, requests: 0 };
+let systemStatsTimer;
 const apiDocumentation = window.apiDocumentationForDay(day);
 const defaultFiles = {
   [apiDocumentation.file]: apiDocumentation.content,
@@ -113,11 +179,16 @@ const defaultFiles = {
   "package.json": applicationPackageForDay(day),
   ...applicationExamplesForDay(day),
   "results/baseline.json": `{\n  "rps": 250,\n  "latency": { "p50": 82, "p95": 180, "p99": 260 },\n  "errorRate": 0.0012,\n  "status": "passed"\n}\n`,
-  "results/run.json": `{\n  "rps": 1200,\n  "latency": { "p50": 214, "p95": 842, "p99": 1460 },\n  "errorRate": 0.0241,\n  "status": "thresholds_failed"\n}\n`,
 };
+let synchronizedResultFiles = new Set();
 let diagnostics = [];
 let files = { ...defaultFiles };
 try { files = { ...files, ...JSON.parse(localStorage.getItem(storageKey) || "{}") }; } catch {}
+try {
+  const manifest = JSON.parse(files["package.json"]);
+  manifest.scripts["swagger:start"] ||= "node node_modules/swagger-ui-dist/serve.cjs";
+  files["package.json"] = `${JSON.stringify(manifest, null, 2)}\n`;
+} catch {}
 let activeFile = "challenge.yaml";
 let openFiles = ["challenge.yaml"];
 let splitFile = null;
@@ -208,8 +279,11 @@ function renderWorkspacePage() {
   document.querySelector("#back-link").href = `index.html?lang=${activeLocale}#challenges`;
   document.querySelector("#workspace-root").innerHTML = `<div class="ide-shell">
     <div class="ide-titlebar"><div class="ide-window-dots"><i></i><i></i><i></i></div><div class="ide-run-controls"><button id="run-baseline">▶ ${activeFile === "challenge.yaml" ? t("workspace.runChallenge") : t("workspace.runBaseline")}</button></div><span>advent-of-load / day-${String(day).padStart(2, "0")}</span><span class="ide-run-status" id="terminal-status">${t("workspace.ready")}</span></div>
-    <div class="ide-body"><div class="ide-activity" aria-hidden="true"><span class="active">▤</span><span>⌕</span><span>⑂</span><span>▷</span><span>⊞</span></div>
-      <aside class="ide-explorer"><div class="explorer-title">EXPLORER <span>⋯</span></div><div class="explorer-project">⌄ ADVENT-OF-LOAD</div><div class="folder-row">⌄ ▱ DAY-${String(day).padStart(2, "0")}</div>${Object.keys(files).filter((file) => !file.includes("/") && file !== "baseline.json").map((file) => fileTemplate(file)).join("")}<button class="folder-row collapsed" id="app-toggle" aria-expanded="false">› ▱ APP <span>${Object.keys(files).filter((file) => file.startsWith("app/")).length}</span></button><div class="results-files" id="app-files" hidden>${Object.keys(files).filter((file) => file.startsWith("app/")).map((file) => fileTemplate(file, true)).join("")}</div><button class="folder-row collapsed" id="task-toggle" aria-expanded="false">› ▱ TASK <span>2</span></button><div class="results-files" id="task-files" hidden>${["task/ru.md", "task/en.md"].map((file) => fileTemplate(file, true)).join("")}</div><button class="folder-row collapsed results-toggle" id="results-toggle" aria-expanded="false">› ▱ RESULTS <span>${Object.keys(files).filter((file) => file.startsWith("results/")).length}</span></button><div class="results-files" id="results-files" hidden>${Object.keys(files).filter((file) => file.startsWith("results/")).map((file) => fileTemplate(file, true)).join("")}</div></aside>
+    <div class="ide-body"><nav class="ide-activity" aria-label="Workspace views"><button class="active" data-side-panel="explorer" aria-label="Explorer" aria-pressed="true" title="Explorer">▤</button><button data-side-panel="api" aria-label="API contract" aria-pressed="false" title="API contract">{ }</button><button data-side-panel="system" aria-label="System stats" aria-pressed="false" title="System stats">▥</button><span aria-hidden="true">⌕</span><button data-side-panel="agents" aria-label="Agents" aria-pressed="false" title="Agents">✣</button><span aria-hidden="true">▷</span><span aria-hidden="true">⊞</span></nav>
+      <aside class="ide-explorer" id="explorer-panel"><div class="explorer-title">EXPLORER <span>⋯</span></div><div class="explorer-project">⌄ ADVENT-OF-LOAD</div><div class="folder-row">⌄ ▱ DAY-${String(day).padStart(2, "0")}</div>${Object.keys(files).filter((file) => !file.includes("/") && file !== "baseline.json").map((file) => fileTemplate(file)).join("")}<button class="folder-row collapsed" id="app-toggle" aria-expanded="false">› ▱ APP <span>${Object.keys(files).filter((file) => file.startsWith("app/")).length}</span></button><div class="results-files" id="app-files" hidden>${Object.keys(files).filter((file) => file.startsWith("app/")).map((file) => fileTemplate(file, true)).join("")}</div><button class="folder-row collapsed" id="task-toggle" aria-expanded="false">› ▱ TASK <span>2</span></button><div class="results-files" id="task-files" hidden>${["task/ru.md", "task/en.md"].map((file) => fileTemplate(file, true)).join("")}</div><button class="folder-row collapsed results-toggle" id="results-toggle" aria-expanded="false">› ▱ RESULTS <span>${Object.keys(files).filter((file) => file.startsWith("results/")).length}</span></button><div class="results-files" id="results-files" hidden>${Object.keys(files).filter((file) => file.startsWith("results/")).map((file) => fileTemplate(file, true)).join("")}</div></aside>
+      <aside class="ide-explorer api-contract-panel" id="api-panel" hidden><div class="explorer-title">API CONTRACT</div><div class="api-contract-badge">${apiDocumentation.file === "openapi.yaml" ? "OPENAPI 3.1" : "ASYNCAPI 3.0"}</div><p>Isolated challenge server</p><code>localhost:3000</code><button class="api-preview-button" id="api-preview-button">↗ Preview</button><div class="explorer-project">⌄ SPECIFICATION</div>${fileTemplate(apiDocumentation.file)}</aside>
+      <aside class="ide-explorer system-panel" id="system-panel" hidden><div class="explorer-title">SYSTEM STATS <span id="system-live-dot"></span></div><div class="system-run-state" id="system-run-state">IDLE · BASELINE READY</div><div class="architecture-flow">${systemArchitecture.map((service, index) => `<div class="system-service" data-service-index="${index}"><span>${service}</span><small data-service-state>READY</small><i></i></div>`).join("")}</div><div class="system-metrics"><div><span>THROUGHPUT</span><strong id="system-rps">0</strong><small>rps</small></div><div><span>ERRORS</span><strong id="system-errors">0.00</strong><small>%</small></div><div><span>LATENCY P95</span><strong id="system-p95">0</strong><small>ms</small></div><div><span>CPU</span><strong id="system-cpu">12</strong><small>%</small></div><div><span>MEMORY</span><strong id="system-memory">28</strong><small>%</small></div><div><span>REQUESTS</span><strong id="system-requests">0</strong><small>total</small></div></div><div class="system-health"><i></i><span id="system-health-label">All services ready</span></div></aside>
+      <aside class="ide-explorer agents-panel" id="agents-panel" hidden><div class="explorer-title">AGENTS</div><div class="agent-status" id="agent-status">NOT CONNECTED</div><p>Let your coding agent solve this challenge through WebMCP.</p><label>AGENT NAME<input id="agent-name" type="text" value="My coding agent"></label><button class="agent-connect" id="agent-connect">Connect via WebMCP</button><p class="agent-message" id="agent-message" role="status"></p><div class="agent-tools" id="agent-tools" hidden><span>AVAILABLE TOOLS</span><code>advent_get_context</code><code>advent_read_file</code><code>advent_write_file</code><code>advent_run_load_test</code><code>advent_submit_result</code><p>On submit, the agent reports its model, low/medium/high effort and actual effortTokens.</p></div></aside>
       <div class="ide-editor-pane" id="ide-editor-pane" style="grid-template-rows: minmax(0,1fr) ${terminalHeight}px"><div class="editors-grid" id="editors-grid"><section class="editor-group primary-editor-group"><div class="ide-tabs" id="ide-tabs">${tabsTemplate()}</div><div class="ide-breadcrumb">day-${String(day).padStart(2, "0")} <span>›</span> <b id="active-file-name">${activeFile}</b></div><div class="code-editor-wrap"><pre class="line-numbers" id="line-numbers" aria-hidden="true"></pre><pre class="code-highlight" aria-hidden="true"><code></code></pre><textarea id="code-editor" class="code-editor" data-syntax-file="${activeFile}" aria-label="Code editor" spellcheck="false" wrap="off">${escapeCode(files[activeFile])}</textarea></div></section><section class="editor-group split-editor-group" id="split-editor-group" hidden></section><div class="split-drop-indicator" id="split-drop-indicator"></div></div><div class="ide-terminal"><div class="terminal-resizer" id="terminal-resizer" role="separator" aria-label="Resize terminal" aria-orientation="horizontal" aria-valuemin="120" aria-valuemax="600" aria-valuenow="${terminalHeight}" tabindex="0" title="Drag to resize · Double-click to reset"></div><div class="terminal-tabs" role="tablist"><button class="active" data-bottom-panel="terminal" role="tab" aria-selected="true">TERMINAL</button><button data-bottom-panel="problems" role="tab" aria-selected="false">PROBLEMS <b id="problem-count">0</b></button><button data-bottom-panel="output" role="tab" aria-selected="false">OUTPUT</button></div><section class="bottom-panel terminal-panel" id="terminal-panel"><pre id="terminal-output">$ npm run env:start\n✓ Challenge API ready through /api/challenge\n✓ PerfScale WASM 0.33.0 connected\nType 'help' to see available commands.</pre><form class="terminal-prompt" id="terminal-form"><label for="terminal-command">$</label><input id="terminal-command" name="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" placeholder="perfscale run -f challenge.yaml -c config.yaml"></form></section><section class="bottom-panel problems-panel" id="problems-panel" hidden><div id="problems-list"></div></section><section class="bottom-panel output-panel" id="output-panel" hidden><div class="output-toolbar"><span>PerfScale OSS</span><button id="clear-output">Clear</button></div><pre id="output-log">[workspace] PerfScale YAML schema v1 loaded\n[workspace] WebContainer ready</pre></section></div></div>
     </div><div class="ide-statusbar"><span>⑂ main*</span><span>WebContainer · isolated · day-${String(day).padStart(2, "0")}</span><span>Ln 1, Col 1 &nbsp; Spaces: 2 &nbsp; UTF-8</span></div></div>`;
   bindEditor();
@@ -492,6 +566,18 @@ function bindSplitDragAndDrop() {
 }
 
 function bindEditor() {
+  window.adventAgent.bindAgentPanel();
+  window.adventAgent.renderAgentPanel();
+  document.querySelector("#api-preview-button").addEventListener("click", openApiPreview);
+  document.querySelectorAll("[data-side-panel]").forEach((button) => button.addEventListener("click", () => {
+    const panel = button.dataset.sidePanel;
+    document.querySelectorAll("[data-side-panel]").forEach((item) => {
+      const selected = item === button;
+      item.classList.toggle("active", selected);
+      item.setAttribute("aria-pressed", String(selected));
+    });
+    ["explorer", "api", "system", "agents"].forEach((name) => { document.querySelector(`#${name}-panel`).hidden = panel !== name; });
+  }));
   document.querySelectorAll("[data-file]").forEach((button) => button.addEventListener("click", () => selectFile(button.dataset.file)));
   document.querySelectorAll("[data-open-file]").forEach((button) => button.addEventListener("click", () => selectFile(button.dataset.openFile)));
   bindSplitDragAndDrop();
@@ -625,10 +711,10 @@ function completeTerminalCommand(input) {
   if (value.startsWith("perfscale run")) candidates = yamlFiles.filter((file) => file !== "config.yaml").map((file) => `perfscale run -f ${file} -c config.yaml`);
   else if (value.startsWith("perfscale")) candidates = ["perfscale run ", "perfscale --help", "perfscale --version"];
   else if (value.startsWith("cat ")) candidates = Object.keys(files).map((file) => `cat ${file}`);
-  else if (value.startsWith("pnpm run")) candidates = ["pnpm run dev", "pnpm run env:start"];
-  else if (value.startsWith("pnpm")) candidates = ["pnpm install", "pnpm start", "pnpm run dev", "pnpm run env:start", "pnpm --version"];
+  else if (value.startsWith("pnpm run")) candidates = ["pnpm run dev", "pnpm run env:start", "pnpm run swagger:start"];
+  else if (value.startsWith("pnpm")) candidates = ["pnpm install", "pnpm start", "pnpm run dev", "pnpm run env:start", "pnpm run swagger:start", "pnpm --version"];
   else if (value.startsWith("man ")) candidates = ["man perfscale", "man pnpm", "man curl", "man wget"];
-  else candidates = ["perfscale ", "pnpm install", "pnpm start", "pnpm run dev", "pnpm run env:start", "man ", "curl ", "wget ", "help", "history", "clear", "ls", "pwd", "cat "];
+  else candidates = ["perfscale ", "pnpm install", "pnpm start", "pnpm run dev", "pnpm run env:start", "pnpm run swagger:start", "man ", "curl ", "wget ", "help", "history", "clear", "ls", "pwd", "cat "];
   const matches = candidates.filter((candidate) => candidate.startsWith(value));
   if (!matches.length) return;
   const completed = matches.length === 1 ? matches[0] : matches.reduce((prefix, candidate) => {
@@ -666,6 +752,7 @@ function localHttpResponse(target) {
     4: url.pathname === "/graphql" ? { body: JSON.stringify({ data: { search: [{ id: "SKU-42", name: "Load tester hoodie", stock: 42 }] } }, null, 2) } : null,
     8: url.pathname === "/v1/chat/completions" ? { body: 'data: {"delta":{"content":"Checkout CPU saturation."}}\n\ndata: {"usage":{"prompt_tokens":24,"completion_tokens":4}}\n\ndata: [DONE]' } : null,
   };
+  if (day > 8 && url.pathname === window.AOL_WORKSPACE_DAYS[day].endpoint.split("?")[0]) return { body: JSON.stringify(window.AOL_WORKSPACE_DAYS[day].body, null, 2) };
   if (day === 5 && url.pathname === "/marketdata") return { status: 426, body: "Upgrade Required: use ws://localhost:3000/marketdata" };
   if (day === 6) return { status: 415, body: "gRPC requires HTTP/2 and application/grpc content type" };
   if (day === 7) return { status: 404, body: "NATS uses nats://localhost:4222, not HTTP" };
@@ -691,10 +778,25 @@ function startChallengeServer() {
   return challengeServerPromise;
 }
 
+function openApiPreview() {
+  const dialog = document.querySelector("#api-preview-dialog");
+  const content = document.querySelector("#api-preview-content");
+  document.querySelector("#api-preview-title").textContent = apiDocumentation.file === "openapi.yaml" ? "OpenAPI 3.1 · Preview" : "AsyncAPI 3.0 · Preview";
+  if (apiDocumentation.file === "openapi.yaml") {
+    content.innerHTML = `<iframe title="OpenAPI preview" srcdoc="${escapeCode(`<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"><style>body{margin:0}.swagger-ui .info{margin:24px 0}</style></head><body><div id="swagger-ui"></div><script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"><\/script><script>window.onload=()=>SwaggerUIBundle({domNode:document.querySelector('#swagger-ui'),url:'data:text/yaml;charset=utf-8,${encodeURIComponent(files[apiDocumentation.file])}',deepLinking:true,tryItOutEnabled:true});<\/script></body></html>`).replaceAll('"', "&quot;")}"></iframe>`;
+  } else {
+    const source = files[apiDocumentation.file];
+    const field = (name) => source.match(new RegExp(`^\\s*${name}:\\s*(.+)$`, "m"))?.[1]?.trim() || "—";
+    const payload = source.match(/payload:\n([\s\S]*?)\noperations:/)?.[1] || "";
+    content.innerHTML = `<div class="asyncapi-preview"><header><span>ASYNCAPI 3.0</span><h2>${escapeCode(field("title"))}</h2><p>Message-driven contract for the isolated challenge environment</p></header><section class="asyncapi-endpoint"><div><span>PROTOCOL</span><strong>${escapeCode(field("protocol").toUpperCase())}</strong></div><div><span>SERVER</span><code>${escapeCode(field("host"))}</code></div></section><section class="asyncapi-channel"><span>CHANNEL</span><h3>${escapeCode(field("address"))}</h3><div class="asyncapi-operation"><b>${escapeCode(field("action").toUpperCase())}</b><span>${escapeCode(source.match(/^  ([^:]+):\n    action:/m)?.[1] || "event")}</span></div></section><section class="asyncapi-message"><span>MESSAGE PAYLOAD</span><pre>${escapeCode(payload)}</pre></section><details class="asyncapi-source"><summary>View AsyncAPI YAML</summary><pre>${escapeCode(source)}</pre></details></div>`;
+  }
+  dialog.showModal();
+}
+
 function runApplicationScript(command) {
-  const match = command.match(/^(?:pnpm|npm) (?:(run) )?(start|dev|env:start)$/);
+  const match = command.match(/^(?:pnpm|npm) (?:(run) )?(start|dev|env:start|swagger:start)$/);
   if (!match) return false;
-  const script = command.endsWith("start") && !command.includes("run") && !command.endsWith("env:start") ? "start" : match[2];
+  const script = match[2];
   try {
     const manifest = JSON.parse(files["package.json"]);
     if (!manifest.scripts[script]) {
@@ -702,6 +804,11 @@ function runApplicationScript(command) {
       return true;
     }
     appendTerminal(`\n> ${manifest.name}@${manifest.version} ${script} /home/advent/day-${String(day).padStart(2, "0")}\n> ${manifest.scripts[script]}\n`);
+    if (script === "swagger:start") {
+      appendTerminal(`✓ ${apiDocumentation.file === "openapi.yaml" ? "Swagger UI" : "AsyncAPI preview"} ready · ${apiDocumentation.file}`);
+      openApiPreview();
+      return true;
+    }
     startChallengeServer().then(({ url }) => {
       appendTerminal([...applicationStartupForDay(day), `✓ WebContainer ready: ${url}`].join("\n"));
       document.querySelector("#terminal-status").textContent = "SERVER READY";
@@ -774,6 +881,11 @@ function executeCommand(command) {
   }
   const runMatch = command.match(/^perfscale run (?:(?:-f|--file) (\S+\.yaml) (?:-c|--config) (\S+\.yaml)|(?:-c|--config) (\S+\.yaml) (?:-f|--file) (\S+\.yaml))$/);
   if (runMatch) {
+    if (day === 17) {
+      appendTerminal("⚠ WebContainer cannot open UDP sockets (node:dgram is unavailable). Run this challenge with the native PerfScale CLI: start app/udp-server.ts locally, then run the same baseline.yaml. No HTTP fallback is used.");
+      appendOutput("Day 17 requires the native PerfScale CLI and a host with UDP socket support");
+      return;
+    }
     const file = runMatch[1] || runMatch[4];
     const configFile = runMatch[2] || runMatch[3];
     if (!(file in files)) { appendTerminal(`✗ Test file not found: ${file}`); return; }
@@ -814,7 +926,7 @@ function openSubmission() {
 }
 
 document.querySelector("#page-submit").addEventListener("click", openSubmission);
-document.querySelector("#page-api-docs").addEventListener("click", () => selectFile(apiDocumentation.file));
+document.querySelector("#api-preview-close").addEventListener("click", () => document.querySelector("#api-preview-dialog").close());
 document.querySelector("#submission-dialog .dialog-close").addEventListener("click", () => document.querySelector("#submission-dialog").close());
 document.querySelectorAll("[data-locale]").forEach((button) => button.addEventListener("click", () => setLocale(button.dataset.locale)));
 
@@ -845,6 +957,117 @@ function finishRun(status, output) {
   appendOutput(output);
 }
 
+function renderSystemStats() {
+  const values = { rps: systemStats.rps.toFixed(systemStats.rps % 1 ? 2 : 0), errors: systemStats.errors.toFixed(2), p95: Math.round(systemStats.p95), cpu: Math.round(systemStats.cpu), memory: Math.round(systemStats.memory), requests: systemStats.requests };
+  Object.entries(values).forEach(([name, value]) => {
+    const element = document.querySelector(`#system-${name}`);
+    if (element) element.textContent = value;
+  });
+  const state = document.querySelector("#system-run-state");
+  if (state) state.textContent = systemStats.running ? "LIVE · LOAD TEST RUNNING" : "IDLE · BASELINE READY";
+  document.querySelector("#system-live-dot")?.classList.toggle("live", systemStats.running);
+  document.querySelector("#system-panel")?.classList.toggle("is-running", systemStats.running);
+  const bottlenecks = [];
+  document.querySelectorAll("[data-service-index]").forEach((service) => {
+    const index = Number(service.dataset.serviceIndex);
+    const utilization = systemStats.rps / systemCapacity[index];
+    const state = systemStats.running && (utilization >= 1 || (index === 1 && systemStats.errors >= 5)) ? "critical" : systemStats.running && (utilization >= 0.75 || (index === 1 && systemStats.errors >= 1)) ? "warning" : "ready";
+    service.classList.toggle("critical", state === "critical");
+    service.classList.toggle("warning", state === "warning");
+    service.querySelector("[data-service-state]").textContent = state === "critical" ? "SATURATED" : state === "warning" ? "HIGH LOAD" : "READY";
+    service.title = `${systemArchitecture[index]} · ${Math.round(utilization * 100)}% of challenge capacity`;
+    if (state === "critical") bottlenecks.push(systemArchitecture[index]);
+  });
+  const health = document.querySelector("#system-health-label");
+  if (health) health.textContent = bottlenecks.length ? `Bottleneck: ${bottlenecks.join(", ")}` : systemStats.running ? "System under load · within capacity" : "All services ready";
+  document.querySelector(".system-health")?.classList.toggle("degraded", bottlenecks.length > 0);
+}
+
+function startSystemStats(file) {
+  clearInterval(systemStatsTimer);
+  Object.assign(systemStats, { running: true, rps: 0, errors: 0, p95: 0, cpu: 24, memory: 34, requests: 0 });
+  document.querySelector('[data-side-panel="system"]').click();
+  renderSystemStats();
+  systemStatsTimer = setInterval(() => {
+    systemStats.cpu = Math.min(96, 24 + systemStats.rps * 1.4 + Math.random() * 7);
+    systemStats.memory = Math.min(88, 34 + systemStats.requests / 5000);
+    renderSystemStats();
+  }, 700);
+}
+
+function updateSystemStats(output) {
+  const samples = [...output.matchAll(/\[stats\][^\n]*rps=([\d.]+)[^\n]*err_pct=([\d.]+)[^\n]*p95=([\d.]+)[^\n]*reqs=(\d+)/g)];
+  const sample = samples.at(-1);
+  if (!sample) return;
+  systemStats.rps = Number(sample[1]);
+  systemStats.errors = Number(sample[2]);
+  systemStats.p95 = Number(sample[3]);
+  systemStats.requests = Number(sample[4]);
+  renderSystemStats();
+}
+
+function stopSystemStats() {
+  clearInterval(systemStatsTimer);
+  systemStats.running = false;
+  systemStats.cpu = 12;
+  renderSystemStats();
+}
+
+function renderResultFiles({ expand = false } = {}) {
+  const results = Object.keys(files).filter((name) => name.startsWith("results/")).sort();
+  const container = document.querySelector("#results-files");
+  const toggle = document.querySelector("#results-toggle");
+  if (!container || !toggle) return;
+  container.innerHTML = results.map((name) => fileTemplate(name, true)).join("");
+  toggle.querySelector("span").textContent = results.length;
+  container.querySelectorAll("[data-file]").forEach((item) => item.addEventListener("click", () => selectFile(item.dataset.file)));
+  if (expand) {
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.classList.remove("collapsed");
+    toggle.firstChild.textContent = "⌄ ▱ RESULTS ";
+    container.hidden = false;
+  }
+}
+
+async function readResultTree(container, directory = "results") {
+  const result = {};
+  let entries;
+  try {
+    entries = await container.fs.readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (directory === "results") return result;
+    throw error;
+  }
+  for (const entry of entries) {
+    const path = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) Object.assign(result, await readResultTree(container, path));
+    else {
+      const content = await container.fs.readFile(path);
+      result[path] = typeof content === "string" ? content : new TextDecoder().decode(content);
+    }
+  }
+  return result;
+}
+
+async function synchronizeResults(container) {
+  const artifacts = await readResultTree(container);
+  for (const path of synchronizedResultFiles) {
+    if (!(path in artifacts) && files[path] !== defaultFiles[path]) delete files[path];
+  }
+  Object.assign(files, artifacts);
+  synchronizedResultFiles = new Set(Object.keys(artifacts));
+  saveFiles();
+  renderResultFiles({ expand: true });
+  document.querySelector('[data-side-panel="explorer"]')?.click();
+  if (activeFile.startsWith("results/")) {
+    if (activeFile in files) selectFile(activeFile);
+    else if ("results/run.json" in files) selectFile("results/run.json");
+  }
+  const names = Object.keys(artifacts);
+  appendOutput(names.length ? `Synchronized ${names.length} result artifact${names.length === 1 ? "" : "s"}: ${names.join(", ")}` : "No result artifacts were produced; the previous generated report was removed");
+  return artifacts;
+}
+
 async function runWithEngine(file, configFile) {
   let container;
   try {
@@ -855,19 +1078,29 @@ async function runWithEngine(file, configFile) {
     return true;
   }
   try {
+    await container.fs.mkdir("results", { recursive: true });
+    for (const path of synchronizedResultFiles) await container.fs.rm(path, { force: true });
     await Promise.all([
       container.fs.writeFile(file, files[file]),
       container.fs.writeFile(configFile, files[configFile]),
     ]);
     appendTerminal(`✓ Load profile validated\n▶ PerfScale engine 0.33.0 (WebAssembly in WebContainer) · ${file}`);
+    startSystemStats(file);
     const process = await container.spawn("node", ["perfscale/cli.cjs", "run", "-f", file, "-c", configFile, "--quiet"]);
     process.output.pipeTo(new WritableStream({
-      write: (text) => appendTerminal(text.replace(/error sending request:[\s\S]*/, "request failed: Challenge API unavailable")),
+      write: (text) => {
+        updateSystemStats(text);
+        appendTerminal(text.replace(/error sending request:[\s\S]*/, "request failed: Challenge API unavailable"));
+      },
     }));
     const code = await process.exit;
+    await synchronizeResults(container);
     const status = code === 0 ? (file === "baseline.yaml" ? "BASELINE PASS" : "RUN COMPLETE") : "THRESHOLDS FAILED";
+    stopSystemStats();
     finishRun(status, `${file} finished · exit ${code}`);
   } catch (error) {
+    stopSystemStats();
+    try { await synchronizeResults(container); } catch (syncError) { appendOutput(`Result synchronization failed: ${syncError.message || syncError}`); }
     appendTerminal(`✗ ${error && error.message ? error.message : error}`);
     finishRun("RUN FAILED", `Engine error: ${error && error.message ? error.message : error}`);
   }

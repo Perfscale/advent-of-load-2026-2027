@@ -33,7 +33,7 @@ function applicationExamplesForDay(day) {
       "app/llm-stream-server.ts": `import { createServer } from "node:http";\n\ncreateServer(async (request, response) => {\n  response.writeHead(200, { "Content-Type": "text/event-stream" });\n  const input = await readJson(request);\n  let completionTokens = 0;\n  for await (const token of model.stream(input.prompt)) {\n    completionTokens += 1;\n    response.write("data: " + JSON.stringify({ delta: { content: token } }) + "\\n\\n");\n  }\n  response.write("data: " + JSON.stringify({ usage: { prompt_tokens: 24, completion_tokens: completionTokens } }) + "\\n\\n");\n  response.end("data: [DONE]\\n\\n");\n}).listen(3000);\n`,
     },
   };
-  return examples[day];
+  return examples[day] || window.extendedApplication(day);
 }
 
 function applicationPackageForDay(day) {
@@ -47,6 +47,7 @@ function applicationPackageForDay(day) {
     7: ["order-events", "app/nats-server.ts", { nats: "^2.28.2" }],
     8: ["llm-stream", "app/llm-stream-server.ts", {}],
   };
+  if (!entries[day]) return window.extendedPackage(day);
   const [name, entrypoint, dependencies] = entries[day];
   return `${JSON.stringify({
     name: `@advent-of-load/day-${String(day).padStart(2, "0")}-${name}`,
@@ -58,6 +59,7 @@ function applicationPackageForDay(day) {
       start: `node --experimental-strip-types ${entrypoint}`,
       dev: `node --watch --experimental-strip-types ${entrypoint}`,
       "env:start": `node --experimental-strip-types ${entrypoint}`,
+      "swagger:start": "node node_modules/swagger-ui-dist/serve.cjs",
     },
     dependencies,
   }, null, 2)}\n`;
@@ -70,9 +72,19 @@ function applicationStartupForDay(day) {
     3: ["✓ Payment HTTP server listening on http://localhost:3000", "✓ POST /api/payments ready · risk timeout 400 ms"],
     4: ["✓ GraphQL Yoga listening on http://localhost:3000/graphql", "✓ Query.search resolver ready · schema validation enabled"],
     5: ["✓ WebSocket server listening on ws://localhost:3000/marketdata", "✓ trades channel ready · fan-out backpressure guard enabled"],
-    6: ["✓ gRPC server listening on localhost:3000", "✓ wallet.v1.Wallet/GetBalance and WatchBalance ready"],
+    6: ["✓ Native gRPC HTTP/2 server listening on localhost:3001", "✓ wallet.v1.Wallet/GetBalance and WatchBalance ready"],
     7: ["✓ NATS connected at nats://localhost:4222", "✓ Consumer subscribed to orders.created"],
     8: ["✓ LLM server listening on http://localhost:3000/v1/chat/completions", "✓ SSE streaming ready · TTFT and token usage metrics enabled"],
   };
-  return startup[day];
+  const native = {
+    9: ["✓ Native FIX TCP gateway listening on localhost:3002", "✓ NewOrderSingle → ExecutionReport ready"],
+    12: ["✓ Native WebSocket signaling listening on ws://localhost:3000/rtc/signaling", "✓ offer → answer and media-quality telemetry ready"],
+    13: ["✓ Native gRPC HTTP/2 listening on localhost:3001", "✓ telemetry.v1.Telemetry/Stream bidi ready"],
+    16: ["✓ Native FIX TCP gateway listening on localhost:3002", "✓ Session recovery and ordered execution reports ready"],
+    17: ["⚠ UDP requires the native PerfScale CLI outside WebContainer", "✓ app/udp-server.ts and baseline.yaml are ready for localhost:3003"],
+    18: ["✓ Native NATS broker listening on nats://localhost:4222", "✓ inventory.reserved publish/subscribe ready"],
+    23: ["✓ HTTP :3000 · WebSocket /locations · NATS :4222", "✓ Mixed-protocol soak runtime ready"],
+    24: ["✓ GraphQL :3000 · WebSocket /marketdata · NATS :4222", "✓ Polyglot production runtime ready"],
+  };
+  return startup[day] || native[day] || [`✓ Challenge server listening on http://localhost:3000${window.AOL_WORKSPACE_DAYS[day].endpoint}`, `✓ Day ${String(day).padStart(2, "0")} response contract ready`];
 }

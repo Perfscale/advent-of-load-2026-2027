@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@mcp-b/global':
+        specifier: ^7.0.0
+        version: 7.0.0
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
@@ -179,8 +183,38 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@mcp-b/global@7.0.0':
+    resolution: {integrity: sha512-BOdY0beTHVdIpnUB2n1A2TQT6TJcW9mwqYHwhYerOXU7Oqvs3HDJVFoK/O5QQGZVU/UqKePLmFJQV/mKqGOltg==}
+    engines: {node: '>=20'}
+
+  '@mcp-b/transports@7.0.0':
+    resolution: {integrity: sha512-8oB+sefNlro/CWv6mTOiRh1iLBRgxtvnhDxAlrprtNMSB9G7FMs83AbcXzQa6vwDPbooFH3oopuD/OMuvHC4vg==}
+    engines: {node: '>=20'}
+
+  '@mcp-b/webmcp-polyfill@7.0.0':
+    resolution: {integrity: sha512-Qin86+8L22KVrJSOce614PWqSWWfCvdoKjAr98bL91i2pizuhUfbLMrc3r4kljHtPoTwxrBOm1S2bmBgO2X+Uw==}
+    engines: {node: '>=20'}
+
+  '@mcp-b/webmcp-ts-sdk@7.0.0':
+    resolution: {integrity: sha512-NnXYbUFYFeWO8WcxKaSwbhTKgl9c7x6fGNUtpeVKjnjyM/p/0ZFmMs0PJf6VOj1LozZ8g6M+cgZQG2hIyC8g9g==}
+    engines: {node: '>=20'}
+
+  '@modelcontextprotocol/core@2.4.0':
+    resolution: {integrity: sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==}
+    engines: {node: '>=20'}
+
+  '@modelcontextprotocol/server@2.4.0':
+    resolution: {integrity: sha512-rgR9yxSaAJ+bcsi/XroT/S2AfPiIWloXAnrdfYSCms9ivVju0ishu/wW0J21Ho6+ZOR1r7RyeRbjiRuF87ix5Q==}
+    engines: {node: '>=20'}
+
+  '@standard-schema/spec@1.1.0':
+    resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
   '@types/node@22.20.7':
     resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
+
+  '@w3c/webmcp-polyfill@0.2.0':
+    resolution: {integrity: sha512-L1ZbvOuqD4zNpmwJn5YbFwAi+7hI2duqlfdDqftZcFkEPcN/nfnFCYuxPcmvCVdw9OSjQ+EZGiwkn9OgDOo3+A==}
 
   '@webcontainer/api@1.6.4':
     resolution: {integrity: sha512-r9sHCXg1FcC1AMgppGwAc0vYWaQhqvg282cnsuPbJEzYnWifAdCVvg+8ngJUEHyHcomhJJp+/zuytite4ITHLw==}
@@ -197,6 +231,12 @@ packages:
 
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+
+  webmcp-types@0.2.0:
+    resolution: {integrity: sha512-YPuBdkpZbmOKHwH00buRfqNfYWK9o85iL53dn9KLSBAzMPMFVQ3xwtBqKv855lPwlMwAoHFUm7ypreiTPgyrng==}
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
@@ -278,9 +318,48 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@mcp-b/global@7.0.0':
+    dependencies:
+      '@mcp-b/transports': 7.0.0
+      '@mcp-b/webmcp-polyfill': 7.0.0
+      '@mcp-b/webmcp-ts-sdk': 7.0.0
+      '@modelcontextprotocol/server': 2.4.0
+
+  '@mcp-b/transports@7.0.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.4.0
+      '@modelcontextprotocol/server': 2.4.0
+
+  '@mcp-b/webmcp-polyfill@7.0.0':
+    dependencies:
+      '@w3c/webmcp-polyfill': 0.2.0
+      webmcp-types: 0.2.0
+
+  '@mcp-b/webmcp-ts-sdk@7.0.0':
+    dependencies:
+      '@mcp-b/webmcp-polyfill': 7.0.0
+      '@modelcontextprotocol/server': 2.4.0
+      '@standard-schema/spec': 1.1.0
+      webmcp-types: 0.2.0
+
+  '@modelcontextprotocol/core@2.4.0':
+    dependencies:
+      zod: 4.6.7
+
+  '@modelcontextprotocol/server@2.4.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.4.0
+      zod: 4.6.7
+
+  '@standard-schema/spec@1.1.0': {}
+
   '@types/node@22.20.7':
     dependencies:
       undici-types: 6.21.0
+
+  '@w3c/webmcp-polyfill@0.2.0':
+    dependencies:
+      webmcp-types: 0.2.0
 
   '@webcontainer/api@1.6.4': {}
 
@@ -316,3 +395,7 @@ snapshots:
   typescript@5.9.3: {}
 
   undici-types@6.21.0: {}
+
+  webmcp-types@0.2.0: {}
+
+  zod@4.6.7: {}

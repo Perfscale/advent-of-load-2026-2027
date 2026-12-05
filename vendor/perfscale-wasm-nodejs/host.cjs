@@ -16,6 +16,7 @@ const fs = require("fs");
 const http = require("http");
 const https = require("https");
 const { Readable } = require("stream");
+const { performAction } = require("./host-transports.cjs");
 
 // The engine tags requests of `insecure: true` steps with this header — but
 // only when the host advertises `insecureFetch` — and the fetch wrapper below
@@ -146,6 +147,7 @@ function install(target = globalThis) {
     },
     insecureFetch: true,
     insecureHeader: INSECURE_HEADER,
+    performAction,
     ...(WS ? { createWebSocket: makeCreateWebSocket(WS) } : {}),
   };
   return target.__perfscaleHost;

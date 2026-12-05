@@ -321,3 +321,8 @@ body:has(dialog[open]) { overflow: hidden; }
 a.latest-day { display: inline-block; transition: border-color .15s, background .15s; }
 a.latest-day:hover { border-color: var(--primary); background: rgba(76,166,216,.08); }
 @media (max-width: 430px) { .leaderboard-links { gap: 10px; } }
+
+.footer-inner > .footer-llm { margin-left: 0; padding: 4px 7px; border: 1px solid rgba(111,195,145,.25); border-radius: 4px; color: var(--green); font: 8px var(--mono); }
+.footer-inner > .footer-copyright { margin-left: auto; }
+@media (max-width: 900px) { .footer-inner > .footer-copyright { width: auto; margin: 0 0 0 auto; } }
+@media (max-width: 600px) { .footer-inner > .footer-llm { width: 100%; } .footer-inner > .footer-copyright { width: 100%; margin: 8px 0 0; } }

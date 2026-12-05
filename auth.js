@@ -76,6 +76,7 @@ function bindSubmission({ prefix, day, files, onSubmitted, reopen }) {
     const source = Object.entries(files).filter(([name]) => ["challenge.yaml", "baseline.yaml", "config.yaml"].includes(name));
     const configuration = source.flatMap(([name, content]) => [`# ${name}`, content || "# empty", ""]).join("\n");
     const dayLabel = `Day ${String(day).padStart(2, "0")}`;
+    const agent = form.dataset.agentSubmission === "true" ? window.adventAgent?.metadata({ effortTokens: form.dataset.agentTokens, model: form.dataset.agentModel, effort: form.dataset.agentEffort }) : null;
     const submitButton = form.querySelector("button[type=submit]");
     submitButton.disabled = true;
     message.className = "form-message";
@@ -85,7 +86,7 @@ function bindSubmission({ prefix, day, files, onSubmitted, reopen }) {
         const response = await fetch("/api/submissions", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ day, report, notes, configuration }),
+          body: JSON.stringify({ day, report, notes, configuration, agent }),
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "submission_failed");
@@ -99,7 +100,8 @@ function bindSubmission({ prefix, day, files, onSubmitted, reopen }) {
       }
       return;
     }
-    const url = `${AOL_REPOSITORY}/issues/new?${new URLSearchParams({ template: "submission.yml", title: `[${dayLabel}] Submission`, day: dayLabel, report, notes, configuration, labels: `submission,day-${day}` })}`;
+    const submittedNotes = agent ? `${notes}\n\nAgent: ${agent.agentName}\nModel: ${agent.model}\nEffort: ${agent.effort} · ${agent.agentTokens.toLocaleString("en-US")} tokens` : notes;
+    const url = `${AOL_REPOSITORY}/issues/new?${new URLSearchParams({ template: "submission.yml", title: `[${dayLabel}] Submission`, day: dayLabel, report, notes: submittedNotes, configuration, labels: `submission,day-${day}` })}`;
     window.open(url, "_blank", "noopener,noreferrer");
     message.className = "form-message success";
     message.textContent = t("submit.githubSuccess");

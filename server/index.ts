@@ -160,11 +160,18 @@ async function handleSubmissions(request: any, response: any) {
   const report = String(input.report || "").trim();
   const notes = String(input.notes || "").trim();
   const configuration = String(input.configuration || "").trim();
+  const agent = input.agent && typeof input.agent === "object" ? {
+    name: String(input.agent.agentName || "WebMCP agent").slice(0, 100),
+    model: String(input.agent.model || "unspecified").slice(0, 100),
+    effort: ["low", "medium", "high"].includes(input.agent.effort) ? input.agent.effort : "unspecified",
+    tokens: Math.max(1, Math.min(1_000_000_000, Number(input.agent.agentTokens) || 0)),
+  } : null;
   if (!Number.isInteger(day) || day < 1 || day > 24 || !/^https?:\/\//.test(report) || !notes) {
     json(response, 400, { error: "invalid_submission" });
     return;
   }
-  const body = [`## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, "", "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
+  const agentEvidence = agent ? ["", "### Agent execution", `**Agent:** ${agent.name}`, `**Model:** ${agent.model}`, `**Effort:** ${agent.effort} · ${agent.tokens.toLocaleString("en-US")} tokens`, ""] : [];
+  const body = [`## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, ...agentEvidence, "", "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
   const issue = await github(`/repos/${repository}/issues`, session.githubToken, {
     method: "POST",
     body: JSON.stringify({ title: `[Day ${String(day).padStart(2, "0")}] Submission`, body, labels: ["submission", `day-${day}`] }),
