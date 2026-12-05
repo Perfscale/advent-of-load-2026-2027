@@ -83,19 +83,30 @@ function bindSubmission({ prefix, day, files, acceptance, onSubmitted, reopen })
     message.textContent = t("submit.publishing");
     if (authUser.remote) {
       try {
+        const submissionId = form.dataset.submissionId ||= crypto.randomUUID().replaceAll("-", "");
         const response = await fetch("/api/submissions", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ day, report, notes, configuration, agent, acceptance }),
+          body: JSON.stringify({ day, report, notes, configuration, agent, acceptance, submissionId }),
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "submission_failed");
+        if (response.status === 401) {
+          authUser = null;
+          renderAuth();
+          throw new Error("github_authentication_expired");
+        }
+        if (!response.ok) {
+          const error = new Error(result.error || "submission_failed");
+          error.retryAfter = response.headers.get("Retry-After");
+          throw error;
+        }
         message.className = "form-message success";
         message.innerHTML = `${t("submit.published")} <a href="${result.submission.url}" target="_blank" rel="noreferrer">#${result.submission.number} ↗</a>`;
         onSubmitted?.(result.submission);
       } catch (error) {
         message.className = "form-message error";
-        message.textContent = t("submit.error");
+        const key = error.message === "github_authentication_expired" ? "submit.sessionExpired" : error.message === "submission_rate_limited" || error.message === "github_rate_limited" ? "submit.rateLimited" : error.message === "payload_too_large" ? "submit.tooLarge" : "submit.error";
+        message.textContent = t(key).replace("{seconds}", error.retryAfter || "3600");
         submitButton.disabled = false;
       }
       return;

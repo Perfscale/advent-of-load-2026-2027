@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createSocket } from "node:dgram";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,9 +82,28 @@ function sessionCookie(id: string) {
   return `aol_session=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${production ? "; Secure" : ""}`;
 }
 
-function json(response: any, status: number, body: unknown) {
-  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+function json(response: any, status: number, body: unknown, headers: Record<string, string> = {}) {
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
   response.end(JSON.stringify(body));
+}
+
+class ApiError extends Error {
+  status: number;
+  code: string;
+  retryAfter?: number;
+
+  constructor(status: number, code: string, message = code, retryAfter?: number) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+}
+
+function sameOrigin(request: any, url: URL) {
+  const origin = request.headers.origin;
+  const fetchSite = request.headers["sec-fetch-site"];
+  return (!origin || origin === url.origin) && (!fetchSite || ["same-origin", "same-site", "none"].includes(fetchSite));
 }
 
 function safeReturnTo(value: string | null) {
@@ -104,7 +124,12 @@ async function github(path: string, token?: string, options: Record<string, any>
   });
   if (!response.ok) {
     const detail = await response.text();
-    throw new Error(`GitHub returned ${response.status}: ${detail.slice(0, 300)}`);
+    if (response.status === 401) throw new ApiError(401, "github_authentication_expired", "GitHub token expired");
+    if (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0") {
+      const retryAfter = Math.max(1, Number(response.headers.get("x-ratelimit-reset")) * 1000 - Date.now());
+      throw new ApiError(429, "github_rate_limited", `GitHub returned 403: ${detail.slice(0, 300)}`, Math.ceil(retryAfter / 1000));
+    }
+    throw new ApiError(502, "github_api_error", `GitHub returned ${response.status}: ${detail.slice(0, 300)}`);
   }
   return response.status === 204 ? null : response.json();
 }
@@ -144,40 +169,67 @@ async function handleSubmissions(request: any, response: any) {
     json(response, 405, { error: "method_not_allowed" });
     return;
   }
+  if (!request.headers["content-type"]?.startsWith("application/json")) {
+    json(response, 415, { error: "json_content_type_required" });
+    return;
+  }
   let input;
   try {
-    let raw = "";
+    let size = 0;
+    const chunks: Buffer[] = [];
     for await (const chunk of request) {
-      raw += chunk;
-      if (raw.length > 512_000) throw new Error("payload_too_large");
+      size += chunk.length;
+      if (size > 256_000) throw new ApiError(413, "payload_too_large");
+      chunks.push(chunk);
     }
-    input = JSON.parse(raw);
-  } catch {
+    input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     json(response, 400, { error: "invalid_json" });
+    return;
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    json(response, 400, { error: "invalid_submission" });
     return;
   }
   const day = Number(input.day);
   const report = String(input.report || "").trim();
   const notes = String(input.notes || "").trim();
   const configuration = String(input.configuration || "").trim();
+  const submissionId = String(input.submissionId || "").trim();
   const agent = input.agent && typeof input.agent === "object" ? {
     name: String(input.agent.agentName || "WebMCP agent").slice(0, 100),
     model: String(input.agent.model || "unspecified").slice(0, 100),
     effort: ["low", "medium", "high"].includes(input.agent.effort) ? input.agent.effort : "unspecified",
-    tokens: Math.max(1, Math.min(1_000_000_000, Number(input.agent.agentTokens) || 0)),
+    tokens: Math.max(0, Math.min(1_000_000_000, Number(input.agent.agentTokens) || 0)),
   } : null;
-  if (!Number.isInteger(day) || day < 1 || day > 24 || !/^https?:\/\//.test(report) || !notes) {
+  let reportUrl: URL;
+  try { reportUrl = new URL(report); } catch { reportUrl = new URL("invalid:"); }
+  if (!Number.isInteger(day) || day < 1 || day > 24 || !["http:", "https:"].includes(reportUrl.protocol) || report.length > 2048 || !notes || notes.length > 20_000 || configuration.length > 150_000 || !/^[A-Za-z0-9_-]{16,100}$/.test(submissionId)) {
     json(response, 400, { error: "invalid_submission" });
     return;
   }
   const acceptance = input.acceptance;
-  if (acceptance?.day !== day || acceptance.pass !== true || !acceptance.runId || !Array.isArray(acceptance.checks) || !acceptance.checks.length || acceptance.checks.some((check: any) => check.pass !== true)) {
+  if (acceptance?.day !== day || acceptance.pass !== true || typeof acceptance.runId !== "string" || acceptance.runId.length > 200 || !Number.isFinite(acceptance.p95) || !Array.isArray(acceptance.checks) || !acceptance.checks.length || acceptance.checks.length > 100 || acceptance.checks.some((check: any) => check.pass !== true)) {
     json(response, 400, { error: "acceptance_gate_required" });
     return;
   }
+  const marker = `aol-submission:${createHash("sha256").update(`${session.login}:${day}:${submissionId}`).digest("hex")}`;
+  const existingIssues = await submissionIssues(session.githubToken);
+  const mine = existingIssues.filter((issue) => issue.user?.login === session.login);
+  const duplicate = mine.find((issue) => issue.body?.includes(marker));
+  if (duplicate) {
+    json(response, 200, { submission: publicSubmission(duplicate), duplicate: true });
+    return;
+  }
+  const recent = mine.filter((issue) => Date.now() - Date.parse(issue.created_at) < 3_600_000);
+  if (recent.length >= 10) {
+    const oldest = Math.min(...recent.map((issue) => Date.parse(issue.created_at)));
+    throw new ApiError(429, "submission_rate_limited", "Hourly submission limit reached", Math.max(1, Math.ceil((oldest + 3_600_000 - Date.now()) / 1000)));
+  }
   const agentEvidence = agent ? ["", "### Agent execution", `**Agent:** ${agent.name}`, `**Model:** ${agent.model}`, `**Effort:** ${agent.effort} · ${agent.tokens.toLocaleString("en-US")} tokens`, ""] : [];
   const acceptanceEvidence = ["### Acceptance gate", `**Run ID:** ${String(acceptance.runId)}`, `**p95:** ${Number(acceptance.p95).toFixed(1)} ms`, ...acceptance.checks.map((check: any) => `- ✅ ${String(check.label).slice(0, 300)}`), ""];
-  const body = [`## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, ...agentEvidence, "", ...acceptanceEvidence, "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
+  const body = [`<!-- ${marker} -->`, `## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, ...agentEvidence, "", ...acceptanceEvidence, "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
   const issue = await github(`/repos/${repository}/issues`, session.githubToken, {
     method: "POST",
     body: JSON.stringify({ title: `[Day ${String(day).padStart(2, "0")}] Submission`, body, labels: ["submission", `day-${day}`] }),
@@ -209,6 +261,113 @@ async function handleLeaderboard(request: any, response: any) {
     return { handle: participant.handle, completed: days.length, streak, score: days.length * 100 + streak * 25, latest: participant.latest };
   }).sort((a, b) => b.completed - a.completed || b.streak - a.streak || a.handle.localeCompare(b.handle));
   json(response, 200, { participants: standings, repository: `https://github.com/${repository}` });
+}
+
+const udpRelayWindows = new Map<string, { started: number; count: number }>();
+
+function allowUdpRelay(request: any) {
+  const key = String(request.headers["x-forwarded-for"] || request.socket.remoteAddress || "local").split(",")[0];
+  const now = Date.now();
+  const current = udpRelayWindows.get(key);
+  if (!current || now - current.started >= 60_000) {
+    udpRelayWindows.set(key, { started: now, count: 1 });
+    return true;
+  }
+  current.count += 1;
+  return current.count <= 120;
+}
+
+async function handleUdpRelay(request: any, response: any) {
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST" });
+    response.end();
+    return;
+  }
+  if (request.method !== "POST") {
+    json(response, 405, { error: "method_not_allowed" });
+    return;
+  }
+  response.setHeader("Access-Control-Allow-Origin", "*");
+  if (!allowUdpRelay(request)) {
+    json(response, 429, { error: "udp_relay_rate_limited" }, { "Retry-After": "60" });
+    return;
+  }
+  let input: any;
+  try {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > 20_000) throw new Error("too large");
+      chunks.push(chunk);
+    }
+    input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    json(response, 400, { error: "invalid_udp_request" });
+    return;
+  }
+  if (input.address !== "localhost:3003" && input.address !== "127.0.0.1:3003") {
+    json(response, 403, { error: "udp_target_not_allowed" });
+    return;
+  }
+  if (process.env.NATIVE_RELAY_URL) {
+    const relay = await fetch(`${process.env.NATIVE_RELAY_URL.replace(/\/$/, "")}/api/relay/udp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(7000),
+    });
+    const body = await relay.text();
+    response.writeHead(relay.status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    response.end(body);
+    return;
+  }
+  if (process.env.VERCEL) {
+    json(response, 503, { error: "udp_relay_not_configured" });
+    return;
+  }
+  let body: Buffer;
+  try { body = Buffer.from(String(input.send_base64 || ""), "base64"); }
+  catch {
+    json(response, 400, { error: "invalid_udp_payload" });
+    return;
+  }
+  if (!body.length || body.length > 16_384) {
+    json(response, 400, { error: "invalid_udp_payload" });
+    return;
+  }
+  const shouldRead = input.read !== false;
+  const timeout = Math.max(50, Math.min(5000, Number(input.timeout) || 2000));
+  const result = await new Promise((resolve) => {
+    const socket = createSocket("udp4");
+    const finish = (value: unknown) => {
+      clearTimeout(timer);
+      socket.close();
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish({ error: `TIMEOUT after ${timeout}ms` }), timeout);
+    socket.once("error", (error) => finish({ error: error.message }));
+    socket.once("message", (message) => finish({ response_base64: message.toString("base64"), received: message.length }));
+    socket.send(body, 3003, "127.0.0.1", (error) => {
+      if (error) finish({ error: error.message });
+      else if (!shouldRead) finish({ response_base64: "", received: 0 });
+    });
+  });
+  json(response, 200, result);
+}
+
+function startUdpCollector() {
+  const socket = createSocket("udp4");
+  socket.on("message", (message, remote) => {
+    try {
+      const telemetry = { ...JSON.parse(message.toString()), duplicate: false };
+      socket.send(JSON.stringify(telemetry), remote.port, remote.address);
+    } catch {
+      socket.send(JSON.stringify({ error: "invalid telemetry datagram" }), remote.port, remote.address);
+    }
+  });
+  socket.bind(3003, "127.0.0.1", () => console.log("UDP challenge collector: 127.0.0.1:3003"));
+  return socket;
 }
 
 function handleChallenge(response: any, url: URL) {
@@ -293,7 +452,7 @@ export async function handleRequest(request: any, response: any) {
   const url = new URL(request.url || "/", `${protocol}://${request.headers.host || "localhost"}`);
   try {
     if (url.pathname === "/api/health") {
-      json(response, 200, { status: "ok", oauth: providers() });
+      json(response, 200, { status: "ok", oauth: providers(), udpRelay: Boolean(process.env.NATIVE_RELAY_URL) || !process.env.VERCEL, relayUrl: process.env.PUBLIC_RELAY_URL || null });
       return;
     }
     if (url.pathname === "/api/auth/session") {
@@ -310,7 +469,15 @@ export async function handleRequest(request: any, response: any) {
       handleChallenge(response, url);
       return;
     }
+    if (url.pathname === "/api/relay/udp") {
+      await handleUdpRelay(request, response);
+      return;
+    }
     if (url.pathname === "/api/submissions") {
+      if (request.method === "POST" && !sameOrigin(request, url)) {
+        json(response, 403, { error: "cross_origin_request_rejected" });
+        return;
+      }
       await handleSubmissions(request, response);
       return;
     }
@@ -321,7 +488,10 @@ export async function handleRequest(request: any, response: any) {
     if (await handleAuth(request, response, url)) return;
   } catch (error) {
     console.error("[api]", error instanceof Error ? error.message : error);
-    json(response, 502, { error: "github_api_error" });
+    const status = error instanceof ApiError ? error.status : 502;
+    const code = error instanceof ApiError ? error.code : "github_api_error";
+    const retryAfter = error instanceof ApiError ? error.retryAfter : undefined;
+    json(response, status, { error: code }, retryAfter ? { "Retry-After": String(retryAfter) } : {});
     return;
   }
 
@@ -343,6 +513,7 @@ export async function handleRequest(request: any, response: any) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  startUdpCollector();
   createServer(handleRequest).listen(port, () => {
     console.log(`Advent of Load: http://localhost:${port}`);
     console.log(`OAuth providers: ${Object.entries(providers()).filter(([, enabled]) => enabled).map(([name]) => name).join(", ") || "demo mode"}`);

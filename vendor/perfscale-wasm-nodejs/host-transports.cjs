@@ -1,37 +1,77 @@
 "use strict";
 
 const net = require("node:net");
-const dgram = require("node:dgram");
+let dgram;
+if (!process.env.ADVENT_NATIVE_RELAY_URL) {
+  try { dgram = require("node:dgram"); } catch {}
+}
+const fs = require("node:fs");
+const protobuf = require("./protobuf.cjs");
 
 const sequences = new Map();
 const memorySubjects = new Map();
 const grpcConnections = new Map();
 const grpcStreams = new Map();
+const grpcSchemas = Object.create(null);
+const grpcDescriptors = new Map();
+const grpcReflectionCache = new Map();
 let nextGrpcConnection = 1;
 let nextGrpcStream = 1;
 
-const grpcSchemas = {
-  "wallet.v1.Wallet/GetBalance": {
-    kind: "unary",
-    request: { accountId: [1, "string"] },
-    response: { accountId: [1, "string"], balance: [2, "double"], currency: [3, "string"] },
-  },
-  "wallet.v1.Wallet/WatchBalance": {
-    kind: "server",
-    request: { accountId: [1, "string"] },
-    response: { accountId: [1, "string"], balance: [2, "double"], currency: [3, "string"], sequence: [4, "int"] },
-  },
-  "telemetry.v1.Telemetry/Publish": {
-    kind: "unary",
-    request: { deviceId: [1, "string"], seq: [2, "int"], value: [3, "double"], timestamp: [4, "int"], pending: [5, "int"] },
-    response: { deviceId: [1, "string"], seq: [2, "int"], value: [3, "double"], timestamp: [4, "int"], pending: [5, "int"] },
-  },
-  "telemetry.v1.Telemetry/Stream": {
-    kind: "bidi",
-    request: { deviceId: [1, "string"], seq: [2, "int"], value: [3, "double"], timestamp: [4, "int"] },
-    response: { deviceId: [1, "string"], seq: [2, "int"], value: [3, "double"], timestamp: [4, "int"], pending: [5, "int"] },
-  },
-};
+function registerGrpcRoot(root) {
+  root.resolveAll();
+  const visit = (entry) => {
+    if (entry.methodsArray) {
+      for (const method of entry.methodsArray) {
+        const name = `${entry.fullName.slice(1)}/${method.name}`;
+        const kind = method.requestStream ? method.responseStream ? "bidi" : "client" : method.responseStream ? "server" : "unary";
+        grpcSchemas[name] = { kind, request: { protobufType: method.resolvedRequestType }, response: { protobufType: method.resolvedResponseType } };
+        grpcDescriptors.set(entry.fullName.slice(1), root);
+      }
+    }
+    for (const nested of entry.nestedArray || []) visit(nested);
+  };
+  visit(root);
+  return root;
+}
+
+function registerGrpcProto(source) {
+  registerGrpcRoot(protobuf.parse(source, { keepCase: true }).root);
+}
+
+function registerGrpcDescriptor(bytes) {
+  const set = protobuf.descriptor.FileDescriptorSet.decode(bytes);
+  return registerGrpcRoot(protobuf.Root.fromDescriptor(set));
+}
+
+registerGrpcProto(`
+syntax = "proto3";
+package wallet.v1;
+service Wallet {
+  rpc GetBalance(BalanceRequest) returns (Balance);
+  rpc WatchBalance(BalanceRequest) returns (stream Balance);
+}
+message BalanceRequest { string accountId = 1; }
+message Balance { string accountId = 1; double balance = 2; string currency = 3; int32 sequence = 4; }
+`);
+registerGrpcProto(`
+syntax = "proto3";
+package telemetry.v1;
+service Telemetry {
+  rpc Publish(Sample) returns (Ack);
+  rpc Stream(stream Sample) returns (stream Ack);
+}
+message Sample { string deviceId = 1; int32 seq = 2; double value = 3; int64 timestamp = 4; }
+message Ack { string deviceId = 1; int32 seq = 2; double value = 3; int64 timestamp = 4; int32 pending = 5; }
+`);
+registerGrpcProto(`
+syntax = "proto3";
+package grpc.reflection.v1;
+service ServerReflection { rpc ServerReflectionInfo(stream ServerReflectionRequest) returns (stream ServerReflectionResponse); }
+message ServerReflectionRequest { string host = 1; string fileContainingSymbol = 3; }
+message FileDescriptorResponse { repeated bytes fileDescriptorProto = 4; }
+message ServerReflectionResponse { string validHost = 1; ServerReflectionRequest originalRequest = 2; FileDescriptorResponse fileDescriptorResponse = 4; }
+`);
 
 function expand(value, action) {
   if (typeof value !== "string") return value;
@@ -102,6 +142,32 @@ async function udp(params) {
   if (!body) return result({ connected: false, error: "'send' (or 'send_base64') is required for UDP" }, { success: false });
   const expect = params.expect;
   const shouldRead = params.read ?? expect != null;
+  if (!dgram) {
+    const relay = process.env.ADVENT_NATIVE_RELAY_URL;
+    if (!relay) return result({ error: "UDP sockets are unavailable; set ADVENT_NATIVE_RELAY_URL to a Node.js relay" }, { success: false, durationMs: performance.now() - started });
+    try {
+      const response = await fetch(`${relay.replace(/\/$/, "")}/api/relay/udp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: target, send_base64: body.toString("base64"), read: shouldRead, timeout: Number(params.timeout || 10000) }),
+        signal: AbortSignal.timeout(Number(params.timeout || 10000) + 1000),
+      });
+      const reply = await response.json();
+      const received = reply.response_base64 ? Buffer.from(reply.response_base64, "base64") : Buffer.alloc(0);
+      const text = received.toString();
+      const success = response.ok && !reply.error && (expect == null || text.includes(expect));
+      const relayError = reply.error || (!response.ok ? `Relay HTTP ${response.status}` : null);
+      if (!success) console.error(`[udp-relay] ${relayError || "response did not match"}`);
+      return result({ sent: body.length, received: received.length, response: text, relayed: true, ...(relayError ? { error: relayError } : {}) }, {
+        success,
+        durationMs: performance.now() - started,
+        log: `UDP ${target} via Node relay → ${reply.error || `sent ${body.length}B, recv ${received.length}B`}`,
+      });
+    } catch (error) {
+      console.error(`[udp-relay] ${error.message}`);
+      return result({ error: `UDP relay failed: ${error.message}` }, { success: false, durationMs: performance.now() - started });
+    }
+  }
   return new Promise((resolve) => {
     const socket = dgram.createSocket("udp4");
     let settled = false;
@@ -253,6 +319,7 @@ function decodeVarint(buffer, state) {
 }
 
 function encodeProto(value, schema) {
+  if (schema?.protobufType) return schema.protobufType.encode(schema.protobufType.fromObject(value || {})).finish();
   const chunks = [];
   for (const [name, [field, type]] of Object.entries(schema || {})) {
     if (value?.[name] == null) continue;
@@ -269,6 +336,7 @@ function encodeProto(value, schema) {
 }
 
 function decodeProto(buffer, schema) {
+  if (schema?.protobufType) return schema.protobufType.toObject(schema.protobufType.decode(buffer), { longs: Number, enums: String, bytes: String, defaults: false });
   const value = {};
   const fields = new Map(Object.entries(schema || {}).map(([name, [field, type]]) => [field, [name, type]]));
   const state = { offset: 0 };
@@ -401,7 +469,7 @@ class RawHttp2Connection {
     }
   }
   request(params) {
-    const schema = grpcSchemas[params.method];
+    const schema = params.schema || grpcSchemas[params.method];
     if (!schema) throw new Error(`no host protobuf schema for ${params.method}`);
     const id = this.nextStream;
     this.nextStream += 2;
@@ -459,6 +527,12 @@ function createRawGrpcServer(handler) {
             const size = state.buffer.readUInt32BE(1);
             const request = decodeProto(state.buffer.subarray(5, 5 + size), state.schema.request);
             state.buffer = state.buffer.subarray(5 + size);
+            if (state.method === "grpc.reflection.v1.ServerReflection/ServerReflectionInfo") {
+              const root = grpcDescriptors.get(request.fileContainingSymbol);
+              const files = root ? root.toDescriptor("proto3").file.map((file) => protobuf.descriptor.FileDescriptorProto.encode(file).finish()) : [];
+              socket.write(h2Frame(0, 0, streamId, grpcFrame({ originalRequest: request, fileDescriptorResponse: { fileDescriptorProto: files } }, state.schema.response)));
+              continue;
+            }
             handler(state.method, request, (message) => socket.write(h2Frame(0, 0, streamId, grpcFrame(message, state.schema.response))));
           }
         }
@@ -468,9 +542,48 @@ function createRawGrpcServer(handler) {
   });
 }
 
-function openGrpc(params) {
+async function fetchGrpcReflection(client, params, service) {
+  const state = client.request({ method: "grpc.reflection.v1.ServerReflection/ServerReflectionInfo", metadata: params.metadata });
+  state.stream.end(grpcFrame({ host: "", fileContainingSymbol: service }, state.schema.request));
+  const deadline = Date.now() + Number(params.timeout_ms || params.timeout || 10000);
+  while (!state.ended && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 2));
+  if (!state.ended || state.error || state.status !== 0) throw new Error(state.error || `gRPC reflection failed with status ${state.status || 14}`);
+  const files = state.messages.flatMap((message) => message.fileDescriptorResponse?.fileDescriptorProto || []).map((file) => Buffer.from(file, "base64"));
+  if (!files.length) throw new Error(`gRPC reflection returned no descriptor for ${service}`);
+  return protobuf.descriptor.FileDescriptorSet.encode({ file: files }).finish();
+}
+
+async function loadGrpcReflection(client, params) {
+  const service = params.reflection_service || params.method?.split("/")[0];
+  if (!service) return;
+  const key = `${grpcTarget(params)}:${service}`;
+  if (!grpcReflectionCache.has(key)) {
+    const pending = fetchGrpcReflection(client, params, service);
+    grpcReflectionCache.set(key, pending);
+    pending.catch(() => grpcReflectionCache.delete(key));
+  }
+  registerGrpcDescriptor(await grpcReflectionCache.get(key));
+}
+
+async function configureGrpc(client, params) {
+  if (params.descriptor_set) {
+    const value = String(params.descriptor_set);
+    const bytes = value.startsWith("base64,") ? Buffer.from(value.slice(7), "base64") : fs.readFileSync(value);
+    if (bytes.length > 10_000_000) throw new Error("gRPC descriptor set exceeds 10 MB");
+    registerGrpcDescriptor(bytes);
+  }
+  if (params.proto) {
+    const value = String(params.proto);
+    registerGrpcProto(value.includes("syntax") ? value : fs.readFileSync(value, "utf8"));
+  }
+  if (params.reflection) await loadGrpcReflection(client, params);
+}
+
+async function openGrpc(params) {
   const id = `grpc-${nextGrpcConnection++}`;
   const client = new RawHttp2Connection(params);
+  try { await configureGrpc(client, params); }
+  catch (error) { client.close(); throw error; }
   grpcConnections.set(id, client);
   return { id, client };
 }
@@ -507,11 +620,11 @@ async function waitGrpcMessages(state, params) {
 
 async function grpc(params, action, started) {
   if (action === "std/grpc-connect@v1") {
-    const connection = openGrpc(params);
+    const connection = await openGrpc(params);
     return result({ id: connection.id, connected: true }, { sample: false, durationMs: performance.now() - started });
   }
   if (action === "std/grpc@v1") {
-    const connection = openGrpc(params);
+    const connection = await openGrpc(params);
     try { return await grpcUnary(connection, params, started); } finally { connection.client.close(); grpcConnections.delete(connection.id); }
   }
   if (action === "std/grpc-call@v1") {

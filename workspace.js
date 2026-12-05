@@ -960,11 +960,6 @@ function executeCommand(command) {
   }
   const runMatch = command.match(/^perfscale run (?:(?:-f|--file) (\S+\.yaml) (?:-c|--config) (\S+\.yaml)|(?:-c|--config) (\S+\.yaml) (?:-f|--file) (\S+\.yaml))$/);
   if (runMatch) {
-    if (day === 17) {
-      appendTerminal("⚠ WebContainer cannot open UDP sockets (node:dgram is unavailable). Run this challenge with the native PerfScale CLI: start app/udp-server.ts locally, then run the same baseline.yaml. No HTTP fallback is used.");
-      appendOutput("Day 17 requires the native PerfScale CLI and a host with UDP socket support");
-      return;
-    }
     const file = runMatch[1] || runMatch[4];
     const configFile = runMatch[2] || runMatch[3];
     if (!(file in files)) { appendTerminal(`✗ Test file not found: ${file}`); return; }
@@ -1191,7 +1186,8 @@ async function runWithEngine(file, configFile) {
     ]);
     appendTerminal(`✓ Load profile validated\n▶ PerfScale engine 0.27.0 (WebAssembly in WebContainer) · ${file}`);
     startSystemStats(file);
-    const process = await container.spawn("node", ["perfscale/cli.cjs", "run", "-f", file, "-c", configFile, "--quiet"]);
+    const relayUrl = window.adventNativeRelayUrl || location.origin;
+    const process = await container.spawn("node", ["perfscale/cli.cjs", "run", "-f", file, "-c", configFile, "--quiet"], { env: { ADVENT_NATIVE_RELAY_URL: relayUrl } });
     process.output.pipeTo(new WritableStream({
       write: (text) => {
         updateSystemStats(text);
