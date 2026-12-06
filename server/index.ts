@@ -193,7 +193,6 @@ async function handleSubmissions(request: any, response: any) {
     return;
   }
   const day = Number(input.day);
-  const report = String(input.report || "").trim();
   const notes = String(input.notes || "").trim();
   const configuration = String(input.configuration || "").trim();
   const submissionId = String(input.submissionId || "").trim();
@@ -203,9 +202,7 @@ async function handleSubmissions(request: any, response: any) {
     effort: ["low", "medium", "high"].includes(input.agent.effort) ? input.agent.effort : "unspecified",
     tokens: Math.max(0, Math.min(1_000_000_000, Number(input.agent.agentTokens) || 0)),
   } : null;
-  let reportUrl: URL;
-  try { reportUrl = new URL(report); } catch { reportUrl = new URL("invalid:"); }
-  if (!Number.isInteger(day) || day < 1 || day > 24 || !["http:", "https:"].includes(reportUrl.protocol) || report.length > 2048 || !notes || notes.length > 20_000 || configuration.length > 150_000 || !/^[A-Za-z0-9_-]{16,100}$/.test(submissionId)) {
+  if (!Number.isInteger(day) || day < 1 || day > 24 || !notes || notes.length > 20_000 || configuration.length > 150_000 || !/^[A-Za-z0-9_-]{16,100}$/.test(submissionId)) {
     json(response, 400, { error: "invalid_submission" });
     return;
   }
@@ -229,7 +226,7 @@ async function handleSubmissions(request: any, response: any) {
   }
   const agentEvidence = agent ? ["", "### Agent execution", `**Agent:** ${agent.name}`, `**Model:** ${agent.model}`, `**Effort:** ${agent.effort} · ${agent.tokens.toLocaleString("en-US")} tokens`, ""] : [];
   const acceptanceEvidence = ["### Acceptance gate", `**Run ID:** ${String(acceptance.runId)}`, `**p95:** ${Number(acceptance.p95).toFixed(1)} ms`, ...acceptance.checks.map((check: any) => `- ✅ ${String(check.label).slice(0, 300)}`), ""];
-  const body = [`<!-- ${marker} -->`, `## Day ${String(day).padStart(2, "0")} submission`, "", `**Report:** ${report}`, ...agentEvidence, "", ...acceptanceEvidence, "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
+  const body = [`<!-- ${marker} -->`, `## Day ${String(day).padStart(2, "0")} submission`, "", ...agentEvidence, "", ...acceptanceEvidence, "### Root cause and evidence", notes, "", "### PerfScale configuration", "```yaml", configuration || "# empty", "```", "", "Published from the Advent of Load workspace."].join("\n");
   const issue = await github(`/repos/${repository}/issues`, session.githubToken, {
     method: "POST",
     body: JSON.stringify({ title: `[Day ${String(day).padStart(2, "0")}] Submission`, body, labels: ["submission", `day-${day}`] }),

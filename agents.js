@@ -59,15 +59,14 @@ window.adventAgent = (() => {
       {
         name: "advent_submit_result",
         description: "Submit a completed solution. Report your actual total token effort for reading, editing, running and submitting this task.",
-        inputSchema: { type: "object", properties: { report: { type: "string" }, notes: { type: "string" }, model: { type: "string", description: "Exact model name, for example kimi-k2.5 or gpt-5.2" }, effort: { type: "string", enum: ["low", "medium", "high"], description: "Reasoning effort used for this task" }, effortTokens: { type: "number", minimum: 1, description: "Actual total tokens spent by the agent on this task" } }, required: ["report", "notes", "model", "effort", "effortTokens"] },
-        execute: async ({ report, notes, model, effort, effortTokens }) => {
+        inputSchema: { type: "object", properties: { notes: { type: "string" }, model: { type: "string", description: "Exact model name, for example kimi-k2.5 or gpt-5.2" }, effort: { type: "string", enum: ["low", "medium", "high"], description: "Reasoning effort used for this task" }, effortTokens: { type: "number", minimum: 1, description: "Actual total tokens spent by the agent on this task" } }, required: ["notes", "model", "effort", "effortTokens"] },
+        execute: async ({ notes, model, effort, effortTokens }) => {
           if (!Number.isFinite(effortTokens) || effortTokens < 1) throw new Error("effortTokens is required: report the actual total tokens spent on this task");
           if (!model?.trim()) throw new Error("model is required: report the exact model used for this task");
           if (!["low", "medium", "high"].includes(effort)) throw new Error("effort must be low, medium or high");
           if (!openSubmission()) throw new Error("The challenge acceptance gate has not passed");
           const form = document.querySelector("#page-submission-form");
           if (!form) throw new Error("Sign in with GitHub before agent submission");
-          form.elements.report.value = report;
           form.elements.notes.value = notes;
           form.querySelector("input[type=checkbox]").checked = true;
           form.dataset.agentSubmission = "true";
